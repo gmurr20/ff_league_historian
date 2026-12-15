@@ -18,11 +18,13 @@ from sqlalchemy.orm import sessionmaker
 from backend.app import create_app
 from backend.database import create_db_engine
 from backend.models.lineup import WeeklyLineup
+from backend.models.matchup import Matchup
 from backend.models.player import Player
 from backend.models.season import Season
 from backend.models.team import Team
 from backend.models.trade import Trade
 from backend.models.transaction import TransactionItem
+from backend.services.standings_service import _build_playoff_bracket
 from backend.services.trades_service import _evaluate_trade
 from db.seed_dev import seed_database
 
@@ -249,6 +251,59 @@ def test_standings_completed_season(client: FlaskClient) -> None:
     assert runner_up_entry is not None
     assert runner_up_entry["runner_ups"] >= 1
     assert 2023 in runner_up_entry["runner_up_years"]
+
+
+def test_playoff_bracket_live_season_labels_quarterfinals() -> None:
+    """Regression: a live season in the quarterfinals must not label the
+    quarterfinal round as the championship.
+
+    Round labels used to be anchored to the latest playoff week present in
+    the data, so with only the week-15 quarterfinals played the bracket
+    showed every matchup as the "Championship Final". Labels must instead
+    anchor to the expected championship week from the season structure
+    (regular_season_weeks + playoff rounds).
+    """
+    engine = create_db_engine("sqlite:///:memory:")
+    seed_database(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    session = session_factory()
+
+    # Completed 2023 season still labels every round correctly.
+    season_2023 = session.query(Season).filter(Season.season_year == 2023).one()
+    teams_2023 = session.query(Team).filter(Team.season_year == 2023).all()
+    completed = _build_playoff_bracket(session, season_2023, teams_2023)
+    assert completed is not None
+    assert completed["championship_round_week"] == 17
+    labels_2023 = {r["week"]: r["round_label"] for r in completed["rounds"]}
+    assert labels_2023 == {15: "Quarterfinals", 16: "Semifinals", 17: "Championship"}
+
+    # Simulate the same season live at the quarterfinals: only week-15
+    # playoff matchups exist; weeks 16-17 have not been played.
+    season_2023.is_completed = False
+    season_2023.is_active = True
+    season_2023.current_week = 15
+    session.query(Matchup).filter(
+        Matchup.season_year == 2023,
+        Matchup.matchup_type != "REGULAR",
+        Matchup.week > 15,
+    ).delete(synchronize_session=False)
+    for team in teams_2023:
+        team.final_standing = None
+    session.commit()
+
+    live = _build_playoff_bracket(session, season_2023, teams_2023)
+    assert live is not None
+    assert live["championship_round_week"] == 17
+    assert len(live["rounds"]) == 1
+    assert live["rounds"][0]["week"] == 15
+    assert live["rounds"][0]["round_label"] == "Quarterfinals"
+    assert live["rounds"][0]["winners_bracket"]
+    for matchup in live["rounds"][0]["winners_bracket"]:
+        assert matchup["round_label"] == "Quarterfinals"
+    for matchup in live["rounds"][0]["consolation"]:
+        assert matchup["round_label"] == "Consolation"
+    assert live["champion"] is None
+    session.close()
 
 
 def test_standings_all_time_career(client: FlaskClient) -> None:

@@ -7,6 +7,7 @@ Purpose:
 
 from __future__ import annotations
 
+import math
 import statistics
 from collections import defaultdict
 from typing import Any
@@ -146,13 +147,32 @@ def _build_playoff_bracket(
     weeks = sorted(list(set(m.week for m in playoff_matchups)))
     max_week = max(weeks)
 
+    # Anchor round labels to the *expected* championship week from the season
+    # structure, not the latest week present in the data. In a live season
+    # only the quarterfinal week exists yet, so anchoring to max(weeks)
+    # mislabels the quarterfinals as the championship (and every winners
+    # matchup as the "Championship Final"). A completed season has every
+    # playoff week, which is why it always looked right. playoff_rounds is
+    # ceil(log2(playoff_team_count)): 6 teams -> 3 rounds (QF/SF/F).
+    # The max() keeps the old behavior if the stored data ever runs past the
+    # expected final (e.g. a longer-than-expected bracket).
+    playoff_rounds = 1
+    if season.playoff_team_count and season.playoff_team_count > 1:
+        playoff_rounds = math.ceil(math.log2(season.playoff_team_count))
+    final_length = season.playoff_matchup_length or 1
+    expected_final_week = (
+        season.regular_season_weeks + playoff_rounds + final_length - 1
+    )
+    championship_week = max(expected_final_week, max_week)
+    final_start_week = championship_week - final_length + 1
+
     rounds: list[dict[str, Any]] = []
     for week_idx, w in enumerate(weeks, start=1):
         w_matches = [m for m in playoff_matchups if m.week == w]
         wb_matches = [m for m in w_matches if m.matchup_type == "WINNERS_BRACKET"]
         cons_matches = [m for m in w_matches if m.matchup_type != "WINNERS_BRACKET"]
 
-        dist_from_final = max_week - w
+        dist_from_final = final_start_week - w
         if dist_from_final == 0:
             round_label = "Championship"
         elif dist_from_final == 1:
@@ -169,7 +189,7 @@ def _build_playoff_bracket(
             a_team = team_lookup.get(m.away_team_id) if m.away_team_id else None
             is_bye = m.matchup_type == "BYE" or m.away_team_id is None
 
-            if week_num == max_week:
+            if week_num >= final_start_week:
                 if is_winners:
                     sub_label = "Championship Final"
                 elif h_team and a_team and h_team.final_standing and a_team.final_standing:
@@ -220,7 +240,7 @@ def _build_playoff_bracket(
     return {
         "season_year": season.season_year,
         "is_available": True,
-        "championship_round_week": max_week,
+        "championship_round_week": championship_week,
         "rounds": rounds,
         "champion": _team_ref(champ_team),
         "runner_up": _team_ref(runner_team),
