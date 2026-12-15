@@ -19,7 +19,7 @@ onMounted(async () => {
     <TopHeader />
 
     <!-- Main Viewport Area -->
-    <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 py-4 mb-16 sm:mb-20">
+    <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 pt-[calc(env(safe-area-inset-top,0px)_+_49px)] pb-4 mb-16 sm:mb-20">
       <!-- Initial Loading State -->
       <div v-if="loading" class="py-12">
         <LoadingState message="Connecting to League Archive..." variant="spinner" />

@@ -11,7 +11,7 @@ const leagueTitle = computed(() => {
 
 <template>
   <header
-    class="sticky top-0 z-40 w-full bg-[#060911] border-b border-slate-800/80 pt-safe px-3 sm:px-4 py-2 transition-colors"
+    class="fixed inset-x-0 top-0 z-40 w-full bg-[#060911] border-b border-slate-800/80 pt-safe px-3 sm:px-4 py-2 transition-colors"
   >
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
       <!-- Editorial League Wordmark -->
