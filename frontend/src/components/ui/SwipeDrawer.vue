@@ -107,7 +107,7 @@ onUnmounted(() => {
     >
       <div
         v-if="modelValue"
-        class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
+        class="fixed inset-0 z-50 bg-black/70"
         @click="close"
         aria-hidden="true"
       ></div>

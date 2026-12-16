@@ -29,7 +29,7 @@ function isActive(to: string): boolean {
 
 <template>
   <nav
-    class="fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800/80 pb-safe transition-all select-none"
+    class="fixed bottom-0 inset-x-0 z-40 bg-slate-950 border-t border-slate-800/80 pb-safe transition-all select-none"
     aria-label="Primary Navigation"
   >
     <div class="max-w-lg mx-auto grid grid-cols-5 h-14 sm:h-16">

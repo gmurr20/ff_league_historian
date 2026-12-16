@@ -1321,7 +1321,7 @@ const relevantTrades = computed<TradeDetail[]>(() => {
           <div
             v-for="item in activeFlowItems"
             :key="`${animKey}-${item.id}`"
-            class="player-flow-token absolute transform -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 px-2.5 py-1 rounded-full shadow-2xl backdrop-blur-md border transition-all"
+            class="player-flow-token absolute transform -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 px-2.5 py-1 rounded-full shadow-2xl border transition-all"
             :class="
               item.direction === 'B_TO_A'
                 ? 'bg-slate-950/95 border-emerald-500/80 shadow-emerald-950/80'
