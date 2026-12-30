@@ -18,6 +18,7 @@ hall_of_fame_bp = Blueprint("hall_of_fame", __name__)
 
 
 @hall_of_fame_bp.route("/hall-of-fame", methods=["GET"])
+@hall_of_fame_bp.route("/trophy-room", methods=["GET"])
 @hall_of_fame_bp.route("/history/hall-of-fame", methods=["GET"])
 def hall_of_fame() -> tuple[Any, int]:
     """Retrieve all-time championship banners and Pokémon-style Hall of Fame induction."""

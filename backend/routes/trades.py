@@ -115,7 +115,13 @@ def admin_options() -> tuple[Any, int]:
 
         players = (
             session.query(Player)
-            .filter(Player.default_position != "PICK", Player.espn_player_id > 0)
+            .filter(
+                Player.default_position != "PICK",
+                or_(
+                    Player.espn_player_id > 0,
+                    Player.espn_player_id.between(-17000, -16000),
+                ),
+            )
             .order_by(Player.full_name.asc())
             .all()
         )
@@ -143,42 +149,6 @@ def admin_options() -> tuple[Any, int]:
             ),
             200,
         )
-
-
-def _resolve_or_create_pick_player(
-    session: Any, pick: dict[str, Any], default_season: int
-) -> int:
-    """Resolve or create a Player entity representing a draft pick selection."""
-    pick_season = int(pick.get("season_year") or default_season)
-    round_num = int(pick.get("round") or 1)
-    pick_num_raw = pick.get("pick_number")
-    pick_num = int(pick_num_raw) if pick_num_raw not in (None, "", 0) else None
-
-    if pick_num is not None and pick_season == default_season:
-        pid = -100000 - pick_num
-        name = f"Round {round_num} Pick #{pick_num}"
-    else:
-        p_sub = pick_num % 100 if pick_num is not None else 0
-        pid = -(pick_season * 10000 + round_num * 100 + p_sub)
-        if pick_num is not None and pick_num > 0:
-            name = f"{pick_season} Round {round_num} Pick #{pick_num}"
-        elif pick_season != default_season:
-            name = f"{pick_season} Round {round_num} Pick"
-        else:
-            name = f"Round {round_num} Pick"
-
-    existing_player = session.get(Player, pid)
-    if not existing_player:
-        player = Player(
-            espn_player_id=pid,
-            full_name=name,
-            default_position="PICK",
-            pro_team="DRAFT",
-        )
-        session.add(player)
-        session.flush()
-
-    return pid
 
 
 @trades_bp.route("/trades/<int:trade_id>", methods=["PUT"])

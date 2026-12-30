@@ -12,7 +12,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { name: 'standings', label: 'Standings', to: '/', icon: Trophy },
   { name: 'earnings', label: 'Earnings', to: '/earnings', icon: DollarSign },
-  { name: 'hall-of-fame', label: 'Hall of Fame', to: '/hall-of-fame', icon: Award },
+  { name: 'hall-of-fame', label: 'Trophy Room', to: '/hall-of-fame', icon: Award },
   { name: 'trades', label: 'Trades', to: '/trades', icon: ArrowLeftRight },
   { name: 'drafts', label: 'Drafts', to: '/drafts', icon: ListOrdered },
 ];

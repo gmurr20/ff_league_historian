@@ -16,9 +16,10 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/hall-of-fame',
+    alias: '/trophy-room',
     name: 'hall-of-fame',
     component: () => import('@/views/HallOfFameView.vue'),
-    meta: { title: 'Hall of Fame' },
+    meta: { title: 'Trophy Room' },
   },
   {
     path: '/trades',

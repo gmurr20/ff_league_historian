@@ -10,7 +10,7 @@ const props = withDefaults(
     maxHeight?: string;
   }>(),
   {
-    maxHeight: 'max-h-[85vh]',
+    maxHeight: 'max-h-[85dvh]',
   }
 );
 
@@ -125,7 +125,7 @@ onUnmounted(() => {
       <div
         v-if="modelValue"
         ref="drawerRef"
-        class="fixed inset-x-0 bottom-0 z-50 flex flex-col bg-slate-900 border-t border-slate-700/80 rounded-t-2xl shadow-2xl pb-safe overflow-hidden touch-pan-y"
+        class="fixed inset-x-0 bottom-0 z-50 w-full sm:max-w-3xl sm:mx-auto flex flex-col bg-slate-900 border-t sm:border-x border-slate-700/80 rounded-t-2xl shadow-2xl pb-safe overflow-hidden touch-pan-y"
         :class="maxHeight"
         :style="{
           transform: currentTranslateY > 0 ? `translateY(${currentTranslateY}px)` : undefined,
@@ -161,7 +161,7 @@ onUnmounted(() => {
           </slot>
           <button
             type="button"
-            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+            class="w-11 h-11 -mr-1.5 -mt-1 flex items-center justify-center shrink-0 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
             @click="close"
             aria-label="Close"
           >

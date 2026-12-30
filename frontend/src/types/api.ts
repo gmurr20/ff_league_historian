@@ -375,17 +375,266 @@ export interface FeaturedChampion {
   top_players: HallOfFameHeroPlayer[];
 }
 
+export interface TrophyBountyReceipt {
+  week: number;
+  entry_type: string;
+  points: number;
+  amount: number;
+}
+
+export interface LamarJacksonMvpAccolade {
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  total_bounties: number;
+  high_score_bounties: number;
+  high_score_loss_bounties: number;
+  total_bounty_cash: number;
+  points_for: number;
+  is_regular_season_points_leader: boolean;
+  bounty_receipts: TrophyBountyReceipt[];
+}
+
+export interface BestWaiverPickupAccolade {
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+  team_id: number;
+  team_name: string;
+  manager_id: number;
+  manager_name: string;
+  team_logo_url: string | null;
+  acquisition_type: string;
+  acquisition_week: number;
+  faab_spent: number;
+  starter_points: number;
+  playoff_starter_points: number;
+  playoff_bonus_points: number;
+  bench_points: number;
+  weighted_score: number;
+  weeks_started: number;
+  ppg_started: number;
+}
+
+export interface LeastActiveManagerAccolade {
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  trades_count: number;
+  waiver_pickups: number;
+  free_agent_pickups: number;
+  total_moves: number;
+  faab_budget: number;
+  faab_spent: number;
+  faab_remaining: number;
+  activity_score: number;
+  league_avg_activity_score: number;
+  formula_note: string;
+}
+
+export interface FleeceAssetSummary {
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  headshot_url: string | null;
+  asset_type: string;
+  starter_points: number;
+  trade_score: number;
+}
+
+export interface BiggestFleeceAccolade {
+  trade_id: number;
+  week: number | null;
+  winner_team_id: number;
+  winner_team_name: string;
+  winner_manager_id: number;
+  winner_manager_name: string;
+  winner_logo_url: string | null;
+  winner_grade: string;
+  winner_score: number;
+  winner_starter_points: number;
+  winner_assets: FleeceAssetSummary[];
+  loser_team_id: number;
+  loser_team_name: string;
+  loser_manager_id: number;
+  loser_manager_name: string;
+  loser_logo_url: string | null;
+  loser_grade: string;
+  loser_score: number;
+  loser_starter_points: number;
+  loser_assets: FleeceAssetSummary[];
+  score_differential: number;
+  point_differential: number;
+  total_points_involved: number;
+  verdict_label: string;
+}
+
+export interface PositionalMvpAccolade {
+  position: string;
+  player_id: number;
+  full_name: string;
+  pro_team: string;
+  headshot_url: string | null;
+  primary_team_id: number | null;
+  primary_team_name: string;
+  primary_manager_name: string;
+  primary_team_logo_url: string | null;
+  weighted_score: number;
+  total_points: number;
+  starter_points: number;
+  playoff_starter_points: number;
+  playoff_bonus_points: number;
+  bench_points: number;
+  games_played: number;
+  weeks_started: number;
+  ppg: number;
+}
+
+export interface WorstWeekLineupPlayer {
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+  slot_position: string;
+  actual_points: number;
+  projected_points: number;
+  is_optimal: boolean;
+}
+
+export interface WorstManagerWeekAccolade {
+  week: number;
+  is_playoff: boolean;
+  team_id: number;
+  team_name: string;
+  manager_id: number;
+  manager_name: string;
+  logo_url: string | null;
+  actual_score: number;
+  optimal_score: number;
+  starter_pct: number;
+  points_left_on_bench: number;
+  opponent_team_name: string;
+  opponent_score: number;
+  did_lose: boolean;
+  would_have_won: boolean;
+  starters: WorstWeekLineupPlayer[];
+  bench: WorstWeekLineupPlayer[];
+}
+
+export interface BestBenchWarmerAccolade {
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+  primary_team_id: number | null;
+  primary_team_name: string;
+  primary_manager_name: string;
+  primary_team_logo_url: string | null;
+  bench_points: number;
+  starter_points: number;
+  bench_weeks: number;
+  best_bench_week: number;
+  best_bench_week_points: number;
+}
+
+export interface BestKeeperAccolade {
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+  team_id: number;
+  team_name: string;
+  manager_id: number;
+  manager_name: string;
+  team_logo_url: string | null;
+  kept_round: number;
+  kept_overall_pick: number;
+  total_points: number;
+  starter_points: number;
+  playoff_starter_points: number;
+  playoff_bonus_points: number;
+  weighted_score: number;
+  weeks_started: number;
+  ppg: number;
+}
+
+export interface BiggestUpsetAccolade {
+  week: number;
+  is_playoff: boolean;
+  matchup_type: string;
+  underdog_team_id: number;
+  underdog_team_name: string;
+  underdog_manager_id: number;
+  underdog_manager_name: string;
+  underdog_logo_url: string | null;
+  underdog_projected: number;
+  underdog_actual: number;
+  favorite_team_id: number;
+  favorite_team_name: string;
+  favorite_manager_id: number;
+  favorite_manager_name: string;
+  favorite_logo_url: string | null;
+  favorite_projected: number;
+  favorite_actual: number;
+  projection_deficit: number;
+  actual_margin: number;
+  total_swing: number;
+  top_hero_name: string | null;
+  top_hero_position: string | null;
+  top_hero_points: number | null;
+  top_hero_headshot_url: string | null;
+}
+
+export interface SeasonAccolades {
+  season_year: number;
+  is_in_progress: boolean;
+  lamar_jackson_mvp: LamarJacksonMvpAccolade | null;
+  best_waiver_pickup: BestWaiverPickupAccolade | null;
+  least_active_manager: LeastActiveManagerAccolade | null;
+  biggest_fleece: BiggestFleeceAccolade | null;
+  positional_mvps: PositionalMvpAccolade[];
+  worst_manager_week: WorstManagerWeekAccolade | null;
+  best_bench_warmer: BestBenchWarmerAccolade | null;
+  best_keeper: BestKeeperAccolade | null;
+  biggest_upset: BiggestUpsetAccolade | null;
+}
+
 export interface HallOfFameResponse {
   reigning_champion_year: number;
   selected_season: number;
   available_seasons: number[];
   banners: HallOfFameBanner[];
   featured_champion: FeaturedChampion | null;
+  season_accolades: SeasonAccolades | null;
 }
 
 // ==========================================
-// 5. Trades & Realized Value
+// 5. Trades & Realized Value (3-Pillar Model)
 // ==========================================
+
+export type TradeGrade =
+  | "A+"
+  | "A"
+  | "A-"
+  | "B+"
+  | "B"
+  | "B-"
+  | "C+"
+  | "C"
+  | "D"
+  | "F"
+  | "INC";
+
+export type TradePickState = "PRE_DRAFT" | "DRAFTED_PENDING" | "RESOLVED";
 
 export interface TradeTimelineEvent {
   week: number;
@@ -401,15 +650,14 @@ export interface TradeTimelineEvent {
 
 export interface TradeWeeklyTrajectoryPoint {
   week: number;
+  is_playoff_week: boolean;
   side_a_starter_points: number;
   side_a_bench_points: number;
-  side_a_depth_points: number;
   side_a_cumulative_starter_points: number;
   side_a_cumulative_total_points: number;
   side_a_cumulative_score: number;
   side_b_starter_points: number;
   side_b_bench_points: number;
-  side_b_depth_points: number;
   side_b_cumulative_starter_points: number;
   side_b_cumulative_total_points: number;
   side_b_cumulative_score: number;
@@ -422,8 +670,11 @@ export interface TradeAssetWeeklyPoint {
   week: number;
   points: number;
   is_starter: boolean;
+  is_playoff_game: boolean;
+  playoff_bonus_points: number;
   slot_position: string;
   on_acquiring_team: boolean;
+  team_name: string | null;
   injury_status: string | null;
   is_injured: boolean;
 }
@@ -436,21 +687,25 @@ export interface TradePlayerAsset {
   headshot_url: string | null;
   asset_type: "PLAYER" | "PICK";
   post_trade_starter_points: number;
+  post_trade_playoff_starter_points: number;
+  post_trade_playoff_bonus_points: number;
   post_trade_weeks_started: number;
   post_trade_total_points: number;
   post_trade_bench_points: number;
   post_trade_weeks_played: number;
-  roster_depth_points: number;
-  pre_trade_points: number;
-  pre_trade_ppg: number;
-  season_total_points: number;
-  season_ppg: number;
-  positional_rank: number | null;
-  tier_label: string | null;
-  vorp_per_game: number;
+  base_points: number;
+  ros_positional_rank: number | null;
+  ros_rank_label: string | null;
+  ros_rank_tier: string | null;
+  ros_rank_multiplier: number;
+  injured_post_trade: boolean;
+  dropped_post_trade: boolean;
+  flipped_chain_label: string | null;
+  pick_season: number | null;
   pick_round: number | null;
   pick_number: number | null;
   pick_round_value: number;
+  pick_state: TradePickState | null;
   original_team_id: number | null;
   original_team_name: string | null;
   original_manager_name: string | null;
@@ -473,12 +728,13 @@ export interface TradeSide {
   faab_received: number;
   faab_value: number;
   total_starter_points_gained: number;
+  total_playoff_bonus_points: number;
   total_ros_points_gained: number;
-  total_roster_depth_points_gained: number;
-  slot_equalization_points: number;
+  total_bench_points_gained: number;
+  waiver_slot_credit: number;
   total_pick_value_gained: number;
   total_trade_score: number;
-  grade: string;
+  grade: TradeGrade;
 }
 
 export interface TradeDetail {
@@ -491,7 +747,9 @@ export interface TradeDetail {
   winner_manager_id: number | null;
   point_differential: number;
   score_differential: number;
+  scored_weeks_count: number;
   verdict_label: string;
+  grade_summary: string;
   is_projected: boolean;
   weekly_trajectory: TradeWeeklyTrajectoryPoint[];
   timeline_events: TradeTimelineEvent[];
@@ -511,6 +769,7 @@ export interface TopTradePartner {
   total_trade_score_volume: number;
   net_winner_manager_id: number | null;
   net_score_differential: number;
+  net_starter_points_differential: number;
 }
 
 export interface ActiveTrader {
@@ -518,8 +777,9 @@ export interface ActiveTrader {
   display_name: string;
   team_name: string;
   avatar_url: string | null;
-  is_active?: boolean;
+  is_active: boolean;
   total_trades: number;
+  graded_trades: number;
   trades_won: number;
   trades_lost: number;
   trades_tied: number;
@@ -531,9 +791,13 @@ export interface ActiveTrader {
   faab_net: number;
   net_starter_points_gained: number;
   net_ros_points_gained: number;
-  net_roster_depth_points_gained: number;
-  net_trade_score_gained: number;
-  average_grade: string;
+  net_trade_value: number;
+  total_trade_volume: number;
+  overall_grade: TradeGrade;
+  best_trade_id: number | null;
+  best_trade_margin: number | null;
+  worst_trade_id: number | null;
+  worst_trade_margin: number | null;
   executed_waivers: number;
   free_agent_adds: number;
 }
@@ -546,11 +810,55 @@ export interface TradesTrendsResponse {
   trades: TradeDetail[];
 }
 
-export type TradeAssetReceived = TradePlayerAsset;
-export type TradeHistoryCard = TradeDetail;
-export type TradePartnerPair = TopTradePartner;
-export type ActiveTraderRow = ActiveTrader;
-export type TradeTrendsResponse = TradesTrendsResponse;
+export interface TradeAdminDraftPickInput {
+  season_year?: number;
+  round: number;
+  pick_number?: number | null;
+  original_team_id?: number | null;
+  original_espn_team_id?: number | null;
+}
+
+export interface TradeAdminSideInput {
+  team_id: number;
+  player_ids: number[];
+  draft_picks: TradeAdminDraftPickInput[];
+  faab_received: number;
+}
+
+export interface TradeAdminUpdatePayload {
+  week: number | null;
+  sides: TradeAdminSideInput[];
+}
+
+export interface TradeAdminCreatePayload {
+  season_year: number;
+  week: number;
+  sides: TradeAdminSideInput[];
+}
+
+export interface TradeAdminTeamOption {
+  team_id: number;
+  season_year: number;
+  team_name: string;
+  manager_id: number;
+  manager_name: string;
+  logo_url: string | null;
+}
+
+export interface TradeAdminPlayerOption {
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+}
+
+export interface TradeAdminOptionsResponse {
+  seasons: number[];
+  teams: TradeAdminTeamOption[];
+  players: TradeAdminPlayerOption[];
+  deleted_trades: TradeDetail[];
+}
 
 // ==========================================
 // 6. Transactions & FAAB Bidding Wars

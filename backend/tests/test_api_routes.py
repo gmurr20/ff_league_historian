@@ -451,20 +451,27 @@ def test_trades_trends_and_roi(client: FlaskClient) -> None:
     assert trade_2023 is not None
     assert len(trade_2023["sides"]) == 2
 
-    # Verify non-zero post-trade starter points and roster depth were calculated for acquired assets
+    # Verify non-zero post-trade starter points, ROS rank, and 3-pillar fields
     found_started_player = False
     for side in trade_2023["sides"]:
-        assert side["total_roster_depth_points_gained"] >= 0.0
+        assert side["total_starter_points_gained"] >= 0.0
+        assert side["total_playoff_bonus_points"] >= 0.0
+        assert "waiver_slot_credit" in side
         for asset in side["assets_received"]:
             if asset["post_trade_starter_points"] > 0:
                 found_started_player = True
                 assert asset["post_trade_weeks_started"] > 0
-            assert "roster_depth_points" in asset
+            assert "base_points" in asset
+            assert "ros_positional_rank" in asset
+            assert "ros_rank_multiplier" in asset
             assert len(asset["weekly_breakdown"]) > 0
             wb = asset["weekly_breakdown"][0]
             assert "injury_status" in wb
             assert "is_injured" in wb
+            assert "is_playoff_game" in wb
     assert found_started_player is True
+    assert trade_2023["grade_summary"]
+    assert trade_2023["scored_weeks_count"] > 0
 
     # Verify weekly trajectory and timeline events
     assert len(trade_2023["weekly_trajectory"]) > 0
@@ -472,6 +479,7 @@ def test_trades_trends_and_roi(client: FlaskClient) -> None:
     assert "side_a_cumulative_score" in traj_pt
     assert "side_b_cumulative_score" in traj_pt
     assert "cumulative_score_differential" in traj_pt
+    assert "is_playoff_week" in traj_pt
     assert "events" in traj_pt
 
     assert len(trade_2023["timeline_events"]) > 0
@@ -481,17 +489,19 @@ def test_trades_trends_and_roi(client: FlaskClient) -> None:
     assert trade_exec_event is not None
     assert trade_exec_event["severity"] == "info"
 
-    # Active traders leaderboard
+    # Active traders leaderboard (whole-body-of-work ROI)
     traders = data["active_traders"]
     assert len(traders) >= 2
     for tr in traders:
         assert tr["total_trades"] >= 1
         assert tr["players_acquired"] >= 1
-        assert "net_roster_depth_points_gained" in tr
+        assert "overall_grade" in tr
+        assert "net_trade_value" in tr
+        assert "graded_trades" in tr
 
 
-def test_trade_ir_penalty_and_trajectory_proration() -> None:
-    """Verifies IR designation triggers -20.0 penalty, downgrades grade, and drops weekly trajectory."""
+def test_trade_injury_impact_and_future_pick_proration() -> None:
+    """Verifies injured players naturally lose ROS value/rank without fake IR penalties and future picks prorate mid-season."""
     season_2026 = Season(
         season_year=2026,
         league_id="test_league",
@@ -529,11 +539,11 @@ def test_trade_ir_penalty_and_trajectory_proration() -> None:
     item_pick_b = TransactionItem(id=4, transaction_id=1, player_id=-4, from_team_id=1, to_team_id=2, item_type="TRADE")
     items = [item_bijan, item_pick_a, item_adams, item_pick_b]
 
-    # Lineups: Wk 6 both play; Wk 7 Adams is placed on IR (0 pts, IR status)
-    wl_b6 = WeeklyLineup(id=1, season_year=2026, week=6, team_id=1, player_id=101, actual_points=Decimal("15.0"), is_starter=True, slot_position="RB")
-    wl_b7 = WeeklyLineup(id=2, season_year=2026, week=7, team_id=1, player_id=101, actual_points=Decimal("12.0"), is_starter=True, slot_position="RB")
+    # Lineups: Wk 6 both play; Wk 7 Adams is placed on IR (0 pts, IR status) while Bijan scores 22
+    wl_b6 = WeeklyLineup(id=1, season_year=2026, week=6, team_id=1, player_id=101, actual_points=Decimal("20.0"), is_starter=True, slot_position="RB")
+    wl_b7 = WeeklyLineup(id=2, season_year=2026, week=7, team_id=1, player_id=101, actual_points=Decimal("22.0"), is_starter=True, slot_position="RB")
 
-    wl_a6 = WeeklyLineup(id=3, season_year=2026, week=6, team_id=2, player_id=102, actual_points=Decimal("10.0"), is_starter=True, slot_position="WR")
+    wl_a6 = WeeklyLineup(id=3, season_year=2026, week=6, team_id=2, player_id=102, actual_points=Decimal("8.0"), is_starter=True, slot_position="WR")
     wl_a7 = WeeklyLineup(
         id=4, season_year=2026, week=7, team_id=2, player_id=102, actual_points=Decimal("0.0"),
         is_starter=False, slot_position="BE", weekly_stats={"injury_status": "INJURY_RESERVE", "injured": True}
@@ -544,12 +554,6 @@ def test_trade_ir_penalty_and_trajectory_proration() -> None:
         (2026, 101): [wl_b6, wl_b7],
         (2026, 102): [wl_a6, wl_a7],
     }
-    player_week_lineup = {
-        (2026, 101, 6): wl_b6,
-        (2026, 101, 7): wl_b7,
-        (2026, 102, 6): wl_a6,
-        (2026, 102, 7): wl_a7,
-    }
 
     detail = _evaluate_trade(
         trade=trade,
@@ -559,7 +563,6 @@ def test_trade_ir_penalty_and_trajectory_proration() -> None:
         items=items,
         scored_weeks=scored_weeks,
         player_lineups=player_lineups,
-        player_week_lineup=player_week_lineup,
         player_map=player_map,
         draft_pick_map={},
         league_size=12,
@@ -570,30 +573,33 @@ def test_trade_ir_penalty_and_trajectory_proration() -> None:
     side_a = detail["sides"][0]
     side_b = detail["sides"][1]
 
-    # Verify Adams has IR penalty of -20.0 in roster depth, and negative trade score
+    # Verify Adams flags injured_post_trade cleanly with real points (no artificial negative penalty)
     adams_asset = next(a for a in side_b["assets_received"] if a["player_id"] == 102)
-    assert adams_asset["roster_depth_points"] <= -18.0
-    assert adams_asset["trade_score"] < 0.0
+    assert adams_asset["injured_post_trade"] is True
+    assert adams_asset["post_trade_starter_points"] == 8.0
+    assert adams_asset["trade_score"] > 0.0
 
-    # Verify future picks prorate along remaining season horizon (~2/9 = 22.2%)
+    # Verify future picks prorate along remaining season horizon (~2/9 = 22.2% of R4=46 -> ~10.22)
     pick_b_asset = next(a for a in side_b["assets_received"] if a["asset_type"] == "PICK")
-    assert pick_b_asset["trade_score"] < 15.0  # ~8.77, not 39.47
+    assert pick_b_asset["pick_state"] == "PRE_DRAFT"
+    assert pick_b_asset["pick_round_value"] == 46.0
+    assert 9.0 <= pick_b_asset["trade_score"] <= 11.5
 
-    # Side B receives grade D / C-, NOT B+
-    assert side_b["grade"] in ("D", "D+", "C-")
-    assert side_a["grade"] in ("A+", "A", "A-")
+    # Side A leads clearly after Bijan's 42 pts vs Adams' 8 pts + prorated pick
+    assert side_a["total_trade_score"] > side_b["total_trade_score"]
+    assert side_a["grade"] in ("A-", "B+")
+    assert side_b["grade"] in ("C+", "B-")
 
-    # Verify weekly trajectory drops for Side B from Week 6 to Week 7 when Adams goes on IR
+    # Verify weekly trajectory matches final totals
     traj = detail["weekly_trajectory"]
     assert len(traj) == 2
-    wk6_pt = traj[0]
-    wk7_pt = traj[1]
-    assert wk7_pt["side_b_cumulative_score"] < wk6_pt["side_b_cumulative_score"]
-    assert wk7_pt["leading_team_id"] == 1
+    assert traj[-1]["side_a_cumulative_score"] == side_a["total_trade_score"]
+    assert traj[-1]["side_b_cumulative_score"] == side_b["total_trade_score"]
+    assert traj[-1]["leading_team_id"] == 1
 
 
-def test_trade_flipped_player_chain_and_injury_protection() -> None:
-    """Verifies flipped players do not skew Trade #1 and protect managers who sell high before injury."""
+def test_trade_flipped_player_chain_real_stats() -> None:
+    """Verifies flipped players follow real downstream stats without fake PPG invention."""
     season_2026 = Season(
         season_year=2026,
         league_id="test_league",
@@ -646,9 +652,8 @@ def test_trade_flipped_player_chain_and_injury_protection() -> None:
     ]
     all_season_trades = [(trade_1, t1_items), (trade_2, t2_items)]
 
-    # Weeks 3 & 4: Saquon starts on Team A (16.0 pts/wk), Kyren starts on Team B (16.0 pts/wk)
-    # Weeks 5 & 6: Saquon is flipped to Team C (starts Wk 5 for 16.0 pts, then goes on IR in Wk 6 with 0.0 pts!)
-    # Meanwhile Kyren starts Wk 5 & Wk 6 on Team B (16.0 pts/wk), and Breece starts Wk 5 & Wk 6 on Team A (16.0 pts/wk)
+    # Weeks 3 & 4: Saquon starts on Team A (16 pts/wk)
+    # Weeks 5 & 6: Saquon flipped to Team C (16 pts Wk 5, then 0 pts on IR Wk 6)
     saquon_lineups = [
         WeeklyLineup(id=101, season_year=2026, week=3, team_id=1, player_id=201, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
         WeeklyLineup(id=102, season_year=2026, week=4, team_id=1, player_id=201, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
@@ -659,16 +664,12 @@ def test_trade_flipped_player_chain_and_injury_protection() -> None:
         ),
     ]
     kyren_lineups = [
-        WeeklyLineup(id=201, season_year=2026, week=3, team_id=2, player_id=202, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
-        WeeklyLineup(id=202, season_year=2026, week=4, team_id=2, player_id=202, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
-        WeeklyLineup(id=203, season_year=2026, week=5, team_id=2, player_id=202, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
-        WeeklyLineup(id=204, season_year=2026, week=6, team_id=2, player_id=202, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
+        WeeklyLineup(id=201, season_year=2026, week=w, team_id=2, player_id=202, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB")
+        for w in (3, 4, 5, 6)
     ]
     breece_lineups = [
-        WeeklyLineup(id=301, season_year=2026, week=3, team_id=3, player_id=203, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
-        WeeklyLineup(id=302, season_year=2026, week=4, team_id=3, player_id=203, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
-        WeeklyLineup(id=303, season_year=2026, week=5, team_id=1, player_id=203, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
-        WeeklyLineup(id=304, season_year=2026, week=6, team_id=1, player_id=203, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB"),
+        WeeklyLineup(id=301, season_year=2026, week=w, team_id=3 if w < 5 else 1, player_id=203, actual_points=Decimal("16.0"), is_starter=True, slot_position="RB")
+        for w in (3, 4, 5, 6)
     ]
 
     scored_weeks = {(2026, 3), (2026, 4), (2026, 5), (2026, 6)}
@@ -676,11 +677,6 @@ def test_trade_flipped_player_chain_and_injury_protection() -> None:
         (2026, 201): saquon_lineups,
         (2026, 202): kyren_lineups,
         (2026, 203): breece_lineups,
-    }
-    player_week_lineup = {
-        (wl.season_year, wl.player_id, wl.week): wl
-        for lineups in player_lineups.values()
-        for wl in lineups
     }
 
     detail_1 = _evaluate_trade(
@@ -691,7 +687,6 @@ def test_trade_flipped_player_chain_and_injury_protection() -> None:
         items=t1_items,
         scored_weeks=scored_weeks,
         player_lineups=player_lineups,
-        player_week_lineup=player_week_lineup,
         player_map=player_map,
         draft_pick_map={},
         league_size=12,
@@ -704,13 +699,10 @@ def test_trade_flipped_player_chain_and_injury_protection() -> None:
     side_b_t1 = detail_1["sides"][1]
     saquon_asset = side_a_t1["assets_received"][0]
 
-    # Team A gets credit for Weeks 3-4 on Team A + Week 5 on Team C + Week 6 pre-flip PPG protection (4 * 16 = 64 pts)
-    assert saquon_asset["post_trade_starter_points"] == 64.0
-    assert saquon_asset["post_trade_weeks_started"] == 4
-    # Team A suffers NO -20.0 IR penalty in Trade #1 because Saquon was flipped before getting injured on Team C
-    assert saquon_asset["roster_depth_points"] > 0.0
-    assert side_a_t1["grade"] in ("A", "A-", "B+")
-    assert side_b_t1["grade"] in ("A", "A-", "B+")
+    # Real stats only: Wks 3-4 on Team A + Wk 5 on Team C + Wk 6 IR (0 pts) = 48.0 starter pts across 3 starts
+    assert saquon_asset["post_trade_starter_points"] == 48.0
+    assert saquon_asset["post_trade_weeks_started"] == 3
+    assert saquon_asset["flipped_chain_label"] == "Flipped to Team Gamma (Wk 5)"
 
     # Trajectory final score matches total_trade_score
     traj_1 = detail_1["weekly_trajectory"]
@@ -829,7 +821,7 @@ def test_trades_commissioner_admin_crud(
 
         updated_side_0 = updated_trade["sides"][0]
         assert updated_side_0["faab_received"] == 10
-        assert updated_side_0["faab_value"] == 6.0
+        assert updated_side_0["faab_value"] == 5.0
 
         pick_asset = next(
             (a for a in updated_side_0["assets_received"] if a.get("asset_type") == "PICK"),

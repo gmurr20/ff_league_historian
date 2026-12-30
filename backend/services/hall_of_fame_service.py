@@ -18,6 +18,7 @@ from backend.models.matchup import Matchup
 from backend.models.player import Player
 from backend.models.season import Season
 from backend.models.team import Team
+from backend.services.trophy_room_service import compute_season_accolades
 
 ROLE_TITLES = [
     "TITLE GAME MVP",
@@ -205,13 +206,18 @@ def get_hall_of_fame(
     # Banners sorted by season_year descending for display in rafters
     banners.sort(key=lambda b: b["season_year"], reverse=True)
 
-    available_seasons = [b["season_year"] for b in banners]
-    latest_year = available_seasons[0] if available_seasons else (
+    banner_seasons = [b["season_year"] for b in banners]
+    all_season_years = sorted({s.season_year for s in all_seasons}, reverse=True)
+    available_seasons = all_season_years if all_season_years else banner_seasons
+    latest_year = banner_seasons[0] if banner_seasons else (
         target_seasons[-1].season_year if target_seasons else 2023
     )
 
-    # 3. Determine selected featured champion
-    selected_year = season_year if (season_year and season_year in season_champions) else latest_year
+    # 3. Determine selected season (allow active/in-progress seasons for accolades too)
+    if season_year is not None and season_year in available_seasons:
+        selected_year = season_year
+    else:
+        selected_year = latest_year
     featured_meta = season_champions.get(selected_year)
 
     featured_champion: dict[str, Any] | None = None
@@ -312,10 +318,13 @@ def get_hall_of_fame(
             "top_players": top_players,
         }
 
+    season_accolades = compute_season_accolades(session, selected_year)
+
     return {
         "reigning_champion_year": latest_year,
         "selected_season": selected_year,
         "available_seasons": available_seasons,
         "banners": banners,
         "featured_champion": featured_champion,
+        "season_accolades": season_accolades,
     }

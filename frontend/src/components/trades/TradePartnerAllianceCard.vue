@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { TopTradePartner } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import { ArrowLeftRight, ChevronRight } from 'lucide-vue-next';
@@ -22,6 +23,25 @@ const emit = defineEmits<{
   (e: 'select', partner: TopTradePartner): void;
 }>();
 
+const starterBalance = computed(() => {
+  const diff = props.partner.net_starter_points_differential ?? 0;
+  if (Math.abs(diff) < 0.1) {
+    return {
+      text: 'Even starter pts',
+      tone: 'text-slate-400',
+    };
+  }
+  const leaderName =
+    diff > 0
+      ? props.partner.manager_a_team_name || props.partner.manager_a_name
+      : props.partner.manager_b_team_name || props.partner.manager_b_name;
+  const shortLeader = leaderName.length > 15 ? `${leaderName.slice(0, 14)}…` : leaderName;
+  return {
+    text: `${shortLeader} +${Math.abs(diff).toFixed(1)} starter pts`,
+    tone: diff > 0 ? 'text-emerald-400' : 'text-sky-400',
+  };
+});
+
 function handleClick() {
   emit('select', props.partner);
 }
@@ -37,13 +57,13 @@ function handleClick() {
       selected
         ? 'border-emerald-500/60 bg-slate-900/90 shadow-md shadow-emerald-950/20'
         : 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-900/80 hover:border-slate-700',
-      (isInactiveA || isInactiveB) && !selected ? 'opacity-70 hover:opacity-100 bg-slate-950/40' : '',
+      (isInactiveA || isInactiveB) && !selected ? 'opacity-75 hover:opacity-100 bg-slate-950/40' : '',
     ]"
     @click="handleClick"
     @keydown.enter="handleClick"
     @keydown.space.prevent="handleClick"
   >
-    <!-- Top row: Rank, Trade Count, and Action cue -->
+    <!-- Header: Rank & Trade Count -->
     <header class="flex items-center justify-between text-xs">
       <div class="flex items-center gap-2">
         <span
@@ -74,9 +94,8 @@ function handleClick() {
       </div>
     </header>
 
-    <!-- Bilateral Partners: Team A ⇄ Team B -->
+    <!-- Bilateral Partners -->
     <div class="space-y-2 pt-0.5">
-      <!-- Team A -->
       <div class="flex items-center gap-2.5 min-w-0">
         <TeamAvatar
           :src="partner.manager_a_avatar_url"
@@ -93,7 +112,7 @@ function handleClick() {
             </span>
             <span
               v-if="isInactiveA"
-              class="inline-flex items-center text-[7.5px] font-mono font-bold uppercase px-1 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700/60 shrink-0"
+              class="inline-flex items-center text-[9px] font-mono font-bold uppercase px-1 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/60 shrink-0"
             >
               Inactive
             </span>
@@ -102,14 +121,12 @@ function handleClick() {
         </div>
       </div>
 
-      <!-- Divider with clean corridor icon -->
       <div class="flex items-center gap-2 px-1 text-slate-700">
         <div class="h-px flex-1 bg-slate-800" />
         <ArrowLeftRight class="w-3 h-3 text-slate-500" />
         <div class="h-px flex-1 bg-slate-800" />
       </div>
 
-      <!-- Team B -->
       <div class="flex items-center gap-2.5 min-w-0">
         <TeamAvatar
           :src="partner.manager_b_avatar_url"
@@ -126,7 +143,7 @@ function handleClick() {
             </span>
             <span
               v-if="isInactiveB"
-              class="inline-flex items-center text-[7.5px] font-mono font-bold uppercase px-1 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700/60 shrink-0"
+              class="inline-flex items-center text-[9px] font-mono font-bold uppercase px-1 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/60 shrink-0"
             >
               Inactive
             </span>
@@ -136,15 +153,15 @@ function handleClick() {
       </div>
     </div>
 
-    <!-- Metrics footer -->
+    <!-- Plain-English Starter Points Balance Footer -->
     <footer
-      class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 font-mono tabular-nums"
+      class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums"
     >
-      <span>
-        {{ partner.total_assets_exchanged }} {{ partner.total_assets_exchanged === 1 ? 'asset' : 'assets' }} · {{ partner.total_trade_score_volume.toFixed(1) }} vol
+      <span class="text-slate-500 shrink-0">
+        {{ partner.total_assets_exchanged }} {{ partner.total_assets_exchanged === 1 ? 'asset' : 'assets' }}
       </span>
-      <span v-if="partner.net_score_differential > 0" class="text-slate-400">
-        Δ {{ partner.net_score_differential.toFixed(1) }} margin
+      <span class="truncate text-right font-medium" :class="starterBalance.tone">
+        {{ starterBalance.text }}
       </span>
     </footer>
   </article>

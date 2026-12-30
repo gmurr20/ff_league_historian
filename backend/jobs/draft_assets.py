@@ -172,8 +172,8 @@ def resolve_or_create_pick_player(
         pid = -100000 - pick_num
         name = f"Round {round_num} Pick #{pick_num}"
     else:
-        p_sub = pick_num % 100 if pick_num is not None else 0
-        pid = -(pick_season * 10000 + round_num * 100 + p_sub)
+        p_sub = pick_num if pick_num is not None else 0
+        pid = -(pick_season * 100000 + round_num * 1000 + p_sub)
         if pick_num is not None and pick_num > 0:
             name = f"{pick_season} Round {round_num} Pick #{pick_num}"
         elif pick_season != default_season:

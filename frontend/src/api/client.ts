@@ -5,7 +5,13 @@ import type {
   StandingsResponse,
   HallOfFameResponse,
   TradesTrendsResponse,
-  TradeDetail,
+  TradeAdminDraftPickInput,
+  TradeAdminSideInput,
+  TradeAdminUpdatePayload,
+  TradeAdminCreatePayload,
+  TradeAdminTeamOption,
+  TradeAdminPlayerOption,
+  TradeAdminOptionsResponse,
   TransactionsSummaryResponse,
   DraftsResponse,
   SideBetsResponse,
@@ -13,54 +19,14 @@ import type {
   SideBetUpdatePayload,
 } from '@/types/api';
 
-export type TradeAdminDraftPickInput = {
-  season_year?: number;
-  round: number;
-  pick_number?: number | null;
-  original_team_id?: number | null;
-  original_espn_team_id?: number | null;
-};
-
-export type TradeAdminSideInput = {
-  team_id: number;
-  player_ids: number[];
-  draft_picks: TradeAdminDraftPickInput[];
-  faab_received: number;
-};
-
-export type TradeAdminUpdatePayload = {
-  week: number | null;
-  sides: TradeAdminSideInput[];
-};
-
-export type TradeAdminCreatePayload = {
-  season_year: number;
-  week: number;
-  sides: TradeAdminSideInput[];
-};
-
-export type TradeAdminTeamOption = {
-  team_id: number;
-  season_year: number;
-  team_name: string;
-  manager_id: number;
-  manager_name: string;
-  logo_url: string | null;
-};
-
-export type TradeAdminPlayerOption = {
-  player_id: number;
-  full_name: string;
-  default_position: string;
-  pro_team: string;
-  headshot_url: string | null;
-};
-
-export type TradeAdminOptionsResponse = {
-  seasons: number[];
-  teams: TradeAdminTeamOption[];
-  players: TradeAdminPlayerOption[];
-  deleted_trades: TradeDetail[];
+export type {
+  TradeAdminDraftPickInput,
+  TradeAdminSideInput,
+  TradeAdminUpdatePayload,
+  TradeAdminCreatePayload,
+  TradeAdminTeamOption,
+  TradeAdminPlayerOption,
+  TradeAdminOptionsResponse,
 };
 
 export class ApiError extends Error {

@@ -30,6 +30,18 @@ export function useLeagueMeta() {
     return meta.value?.managers ?? [];
   });
 
+  const activeManagerMap = computed<Map<number, boolean>>(() => {
+    const map = new Map<number, boolean>();
+    for (const m of managers.value) {
+      map.set(m.id, m.is_active);
+    }
+    return map;
+  });
+
+  function isManagerActive(managerId: number): boolean {
+    return activeManagerMap.value.get(managerId) ?? true;
+  }
+
   async function loadMeta(force = false): Promise<void> {
     if (initialized.value && !force && meta.value) return;
 
@@ -69,6 +81,7 @@ export function useLeagueMeta() {
     availableSeasons,
     currentSeasonMeta,
     managers,
+    isManagerActive,
     loading,
     error,
     loadMeta,
