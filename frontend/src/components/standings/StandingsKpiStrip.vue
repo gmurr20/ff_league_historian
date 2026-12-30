@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { StandingEntry } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
-import { Crown, Sparkles, ShieldAlert, Calendar } from 'lucide-vue-next';
+import { Crown, TrendingUp, ShieldAlert, Calendar } from 'lucide-vue-next';
 
 const props = defineProps<{
   standings: StandingEntry[];
@@ -87,7 +87,7 @@ function formatLuck(val: number): string {
       >
         <div class="flex items-center justify-between gap-1 mb-1.5">
           <span class="text-[10px] uppercase font-bold tracking-wider text-emerald-400">Luckiest</span>
-          <Sparkles class="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <TrendingUp class="w-3.5 h-3.5 text-emerald-400 shrink-0" />
         </div>
         <div v-if="luckiest" class="space-y-1">
           <div class="flex items-center gap-2 min-w-0">

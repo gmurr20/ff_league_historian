@@ -2,180 +2,159 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { fetchHallOfFame } from '@/api/client';
 import { useLeagueMeta } from '@/composables/useLeagueMeta';
-import type { HallOfFameResponse } from '@/types/api';
+import type {
+  HallOfFameResponse,
+  MostBountiesAccolade,
+  MostPointsForAccolade,
+  LeastActiveManagerAccolade,
+  TacoAwardAccolade,
+  BiggestUpsetAccolade,
+  TradeDetail,
+} from '@/types/api';
 import ChampionshipBanners from '@/components/hall_of_fame/ChampionshipBanners.vue';
 import ChampionshipSpotlight from '@/components/hall_of_fame/ChampionshipSpotlight.vue';
 import TrophyRoomAccolades from '@/components/hall_of_fame/TrophyRoomAccolades.vue';
+import UpsetLineupsDrawer from '@/components/hall_of_fame/UpsetLineupsDrawer.vue';
+import PlayerGameLogDrawer, {
+  type PlayerLogDrawerPayload,
+} from '@/components/hall_of_fame/PlayerGameLogDrawer.vue';
+import TeamAccoladeDrawer from '@/components/hall_of_fame/TeamAccoladeDrawer.vue';
+import TacoAwardDrawer from '@/components/hall_of_fame/TacoAwardDrawer.vue';
+import TradeAutopsyDrawer from '@/components/trades/TradeAutopsyDrawer.vue';
 import LoadingState from '@/components/ui/LoadingState.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
-import { Trophy, Crown, RefreshCw, AlertCircle, Medal, Sparkles, Flame } from 'lucide-vue-next';
+import { RefreshCw, AlertCircle, CalendarClock } from 'lucide-vue-next';
 
-const { selectedSeason: globalSelectedSeason } = useLeagueMeta();
+const { selectedSeason: globalSelectedSeason, setSelectedSeason } = useLeagueMeta();
 
 const hallOfFameData = ref<HallOfFameResponse | null>(null);
-const loading = ref<boolean>(true);
+const loading = ref(true);
 const error = ref<string | null>(null);
-const selectedSeasonYear = ref<number | null>(null);
 
-const bannerYears = computed<Set<number>>(() => {
-  return new Set((hallOfFameData.value?.banners ?? []).map((b) => b.season_year));
+// In-place drilldown drawer states
+const upsetDrawerOpen = ref(false);
+const activeUpset = ref<BiggestUpsetAccolade | null>(null);
+
+const playerDrawerOpen = ref(false);
+const activePlayerPayload = ref<PlayerLogDrawerPayload | null>(null);
+
+const teamDrawerOpen = ref(false);
+const teamDrawerMode = ref<'bounties' | 'points' | 'activity'>('bounties');
+const activeBounties = ref<MostBountiesAccolade | null>(null);
+const activePointsFor = ref<MostPointsForAccolade | null>(null);
+const activeLeastActive = ref<LeastActiveManagerAccolade | null>(null);
+
+const tradeDrawerOpen = ref(false);
+const activeFleeceTrade = ref<TradeDetail | null>(null);
+
+const tacoDrawerOpen = ref(false);
+const activeTaco = ref<TacoAwardAccolade | null>(null);
+
+const isAllTime = computed(() => globalSelectedSeason.value === null);
+
+const activeSeasonYear = computed<number | null>(() => {
+  return globalSelectedSeason.value ?? hallOfFameData.value?.selected_season ?? null;
 });
 
-const quickJumpLinks = computed(() => {
-  const links: Array<{ id: string; label: string }> = [];
-  if (hallOfFameData.value?.banners.length) {
-    links.push({ id: 'rafters', label: 'Rafters' });
-  }
-  if (hallOfFameData.value?.featured_champion) {
-    links.push({ id: 'champion-spotlight', label: 'Champion' });
-  }
-  const acc = hallOfFameData.value?.season_accolades;
-  if (acc) {
-    if (acc.lamar_jackson_mvp || acc.biggest_upset) {
-      links.push({ id: 'marquee-awards', label: 'MVP & Upset' });
-    }
-    if (acc.positional_mvps.length > 0) {
-      links.push({ id: 'all-league', label: 'All-Pro' });
-    }
-    if (
-      acc.best_waiver_pickup ||
-      acc.best_keeper ||
-      acc.biggest_fleece ||
-      acc.best_bench_warmer ||
-      acc.least_active_manager
-    ) {
-      links.push({ id: 'superlatives', label: 'Superlatives' });
-    }
-    if (acc.worst_manager_week) {
-      links.push({ id: 'worst-week', label: 'Lineup Fumble' });
-    }
-  }
-  return links;
+const latestEligibleSeason = computed<number | null>(() => {
+  const seasons = hallOfFameData.value?.available_seasons ?? [];
+  if (seasons.length === 0) return null;
+  return Math.max(...seasons);
 });
 
-async function loadHallOfFame(season?: number | null): Promise<void> {
+const isMidSeasonLocked = computed<boolean>(() => {
+  if (isAllTime.value || !hallOfFameData.value) return false;
+  return !hallOfFameData.value.featured_champion && !hallOfFameData.value.season_accolades;
+});
+
+async function loadHallOfFame(season: number | null): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const res = await fetchHallOfFame(season);
-    hallOfFameData.value = res;
-    selectedSeasonYear.value = res.selected_season;
+    hallOfFameData.value = await fetchHallOfFame(season);
   } catch (err: unknown) {
-    if (err instanceof Error) {
-      error.value = err.message;
-    } else {
-      error.value = 'Failed to load Trophy Room records.';
-    }
+    error.value = err instanceof Error ? err.message : 'Failed to load Trophy Room records.';
     console.error('Error fetching Trophy Room data:', err);
   } finally {
     loading.value = false;
   }
 }
 
-function handleSelectSeason(seasonYear: number): void {
-  if (selectedSeasonYear.value === seasonYear) return;
-  loadHallOfFame(seasonYear);
+function handleBannerSelect(year: number): void {
+  setSelectedSeason(year);
 }
 
-function scrollToSection(sectionId: string): void {
-  const el = document.getElementById(sectionId);
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+function openBountiesDrawer(bounties: MostBountiesAccolade): void {
+  activeBounties.value = bounties;
+  teamDrawerMode.value = 'bounties';
+  teamDrawerOpen.value = true;
 }
 
-watch(globalSelectedSeason, (newYear) => {
-  if (newYear != null && newYear !== selectedSeasonYear.value) {
-    loadHallOfFame(newYear);
-  }
+function openPointsDrawer(pointsFor: MostPointsForAccolade): void {
+  activePointsFor.value = pointsFor;
+  teamDrawerMode.value = 'points';
+  teamDrawerOpen.value = true;
+}
+
+function openActivityDrawer(leastActive: LeastActiveManagerAccolade): void {
+  activeLeastActive.value = leastActive;
+  teamDrawerMode.value = 'activity';
+  teamDrawerOpen.value = true;
+}
+
+function openUpsetDrawer(upset: BiggestUpsetAccolade): void {
+  activeUpset.value = upset;
+  upsetDrawerOpen.value = true;
+}
+
+function openPlayerDrawer(payload: PlayerLogDrawerPayload): void {
+  activePlayerPayload.value = payload;
+  playerDrawerOpen.value = true;
+}
+
+function openTradeDrawer(trade: TradeDetail): void {
+  activeFleeceTrade.value = trade;
+  tradeDrawerOpen.value = true;
+}
+
+function openTacoDrawer(taco: TacoAwardAccolade): void {
+  activeTaco.value = taco;
+  tacoDrawerOpen.value = true;
+}
+
+watch(globalSelectedSeason, (newSeason) => {
+  loadHallOfFame(newSeason);
 });
 
 onMounted(() => {
-  loadHallOfFame(globalSelectedSeason.value ?? undefined);
+  loadHallOfFame(globalSelectedSeason.value);
 });
 </script>
 
 <template>
-  <div class="min-h-screen pb-24 pt-3 px-3 sm:px-6 max-w-5xl mx-auto space-y-6">
-    <!-- Header Section -->
-    <header class="flex flex-col gap-3 border-b border-slate-800/80 pb-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div class="space-y-6 pb-20 max-w-5xl mx-auto">
+    <!-- Editorial Page Header (driven directly by global top-right season selector) -->
+    <header class="space-y-3 border-b border-slate-800/80 pb-4">
+      <div class="flex items-end justify-between gap-3">
         <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <div
-              class="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.2)] shrink-0"
-            >
-              <Trophy class="w-4 h-4 fill-amber-400/40" />
-            </div>
-            <h1 class="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Trophy Room
-            </h1>
-            <span
-              class="text-[10px] font-mono font-bold text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 uppercase shrink-0"
-            >
-              Awards &amp; Legends
-            </span>
+          <div class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400">
+            {{ isAllTime ? 'ALL-TIME ARCHIVE' : `${globalSelectedSeason} SEASON` }}
           </div>
-          <p class="text-xs text-slate-400 mt-1 font-medium">
-            Championship Banners, Title Spotlight &amp; Yearly League Accolades
+          <h1 class="text-xl sm:text-2xl font-black uppercase tracking-tight text-white leading-tight mt-0.5">
+            {{ isAllTime ? 'The Rafters' : 'Trophy Room' }}
+          </h1>
+          <p class="text-xs text-slate-400 mt-1">
+            {{
+              isAllTime
+                ? 'Championship banners hoisted across league history — tap any banner to inspect its season'
+                : 'Title spotlight, seasonal honors, positional leaders & full game-log receipts'
+            }}
           </p>
         </div>
-
-        <!-- Season Selector Pills -->
-        <div
-          v-if="hallOfFameData && hallOfFameData.available_seasons.length > 0"
-          class="flex items-center gap-1.5 overflow-x-auto py-1 no-scrollbar shrink-0"
-        >
-          <button
-            v-for="year in hallOfFameData.available_seasons"
-            :key="year"
-            type="button"
-            @click="handleSelectSeason(year)"
-            class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all shrink-0 flex items-center gap-1.5 border cursor-pointer"
-            :class="[
-              selectedSeasonYear === year
-                ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
-                : 'bg-slate-900 text-slate-400 hover:text-white border-slate-800 hover:border-slate-700',
-            ]"
-          >
-            <Crown v-if="bannerYears.has(year)" class="w-3 h-3 fill-current" />
-            <span
-              v-else
-              class="w-2 h-2 rounded-full"
-              :class="selectedSeasonYear === year ? 'bg-slate-950' : 'bg-emerald-400 animate-pulse'"
-            />
-            <span>
-              {{ year }}
-              {{
-                year === hallOfFameData.reigning_champion_year
-                  ? 'Reigning'
-                  : bannerYears.has(year)
-                    ? ''
-                    : 'Live'
-              }}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Mobile-Friendly Quick-Jump Section Strip -->
-      <div
-        v-if="hallOfFameData && quickJumpLinks.length > 1"
-        class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"
-      >
-        <button
-          v-for="link in quickJumpLinks"
-          :key="link.id"
-          type="button"
-          @click="scrollToSection(link.id)"
-          class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-[11px] font-mono font-bold text-slate-300 hover:text-amber-300 transition-colors shrink-0 cursor-pointer"
-        >
-          {{ link.label }}
-        </button>
       </div>
     </header>
 
-    <!-- Loading State -->
+    <!-- Initial Loading -->
     <div v-if="loading && !hallOfFameData" class="py-16">
       <LoadingState message="Opening the Trophy Room..." />
     </div>
@@ -183,102 +162,158 @@ onMounted(() => {
     <!-- Error State -->
     <div
       v-else-if="error"
-      class="bg-rose-950/30 border border-rose-500/30 rounded-2xl p-6 text-center space-y-3"
+      class="rounded-2xl border border-rose-500/30 bg-[#0c111d] p-6 text-center space-y-3"
     >
-      <div class="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto">
-        <AlertCircle class="w-6 h-6" />
-      </div>
-      <h3 class="text-base font-bold text-white">Failed to Load Trophy Room</h3>
+      <AlertCircle class="w-6 h-6 text-rose-400 mx-auto" />
+      <h3 class="text-base font-bold text-white">Couldn't Load Trophy Room</h3>
       <p class="text-xs text-slate-400 max-w-sm mx-auto">{{ error }}</p>
       <button
         type="button"
-        @click="loadHallOfFame(selectedSeasonYear)"
-        class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-colors inline-flex items-center gap-2"
+        class="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+        @click="loadHallOfFame(globalSelectedSeason)"
       >
         <RefreshCw class="w-3.5 h-3.5" />
         <span>Try Again</span>
       </button>
     </div>
 
-    <!-- Content View -->
+    <!-- Main Content -->
     <div v-else-if="hallOfFameData" class="space-y-8 relative">
       <!-- Subtle Season Switch Loading Pill -->
       <div
         v-if="loading"
-        class="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-slate-900/95 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold shadow-xl flex items-center gap-2"
+        class="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-slate-900/95 border border-slate-700 text-slate-200 text-xs font-mono font-bold shadow-xl flex items-center gap-2"
       >
-        <RefreshCw class="w-3.5 h-3.5 animate-spin" />
-        <span>Loading {{ selectedSeasonYear ?? '' }} Trophy Room...</span>
+        <RefreshCw class="w-3.5 h-3.5 animate-spin text-amber-400" />
+        <span>Loading {{ isAllTime ? 'All-Time Rafters' : `${globalSelectedSeason} Trophy Room` }}...</span>
       </div>
 
-      <!-- 1. Stadium Championship Banners Section -->
-      <section v-if="hallOfFameData.banners.length > 0" id="rafters" class="scroll-mt-20">
-        <ChampionshipBanners
-          :banners="hallOfFameData.banners"
-          :selected-season="hallOfFameData.selected_season"
-          @select-season="handleSelectSeason"
-        />
-      </section>
-
-      <!-- 2. Championship Showcase Spotlight (or In-Progress Banner) -->
-      <section id="champion-spotlight" class="scroll-mt-20">
-        <ChampionshipSpotlight
-          v-if="hallOfFameData.featured_champion"
-          :champion="hallOfFameData.featured_champion"
-        />
-        <div
-          v-else-if="hallOfFameData.season_accolades?.is_in_progress"
-          class="rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/35 via-slate-900 to-slate-950 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
-              <Flame class="w-5 h-5" />
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="text-[10px] font-mono font-black uppercase tracking-widest text-emerald-400">
-                  {{ hallOfFameData.selected_season }} TITLE RACE LIVE
-                </span>
-              </div>
-              <h2 class="text-sm sm:text-base font-black text-white mt-0.5">
-                No Champion Crowned Yet — Tracking Live {{ hallOfFameData.selected_season }} Accolades Below
-              </h2>
-            </div>
-          </div>
-          <span class="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/30 self-start sm:self-auto shrink-0">
-            <Sparkles class="w-3 h-3" />
-            <span>BANNER PENDING</span>
-          </span>
-        </div>
+      <!-- VIEW A: ALL-TIME = THE RAFTERS (Championship Banners only) -->
+      <template v-if="isAllTime">
+        <section v-if="hallOfFameData.banners.length > 0" id="rafters" class="scroll-mt-20">
+          <ChampionshipBanners
+            :banners="hallOfFameData.banners"
+            :selected-season="null"
+            @select-season="handleBannerSelect"
+          />
+        </section>
         <EmptyState
           v-else
-          title="No Champion Crowned Yet"
-          description="Championship banners will be hoisted once the playoffs conclude and the final game is played."
+          title="No Championship Banners Yet"
+          description="Championship banners will be hoisted into the rafters as seasons conclude."
         />
-      </section>
+      </template>
 
-      <!-- 3. Yearly League Accolades & Superlatives Trophy Case -->
-      <TrophyRoomAccolades
-        v-if="hallOfFameData.season_accolades"
-        :accolades="hallOfFameData.season_accolades"
-      />
-      <section v-else class="rounded-2xl border border-slate-800 bg-slate-900/50 p-6 text-center space-y-2">
-        <Medal class="w-7 h-7 text-slate-500 mx-auto" />
-        <h3 class="text-sm font-bold text-slate-200">No Accolades Logged for This Season</h3>
-        <p class="text-xs text-slate-400">
-          Select another season above to browse yearly awards and superlatives.
-        </p>
-      </section>
+      <!-- VIEW B: ACTIVE MID-SEASON YEAR (Before Championship Week -> Clean Notice) -->
+      <template v-else-if="isMidSeasonLocked">
+        <section class="rounded-2xl border border-slate-800 bg-[#0c111d] p-6 sm:p-8 text-center space-y-4">
+          <div class="w-11 h-11 rounded-xl bg-slate-900 border border-slate-800 text-amber-400 flex items-center justify-center mx-auto">
+            <CalendarClock class="w-5 h-5" />
+          </div>
+          <div class="space-y-1.5 max-w-md mx-auto">
+            <div class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400">
+              {{ globalSelectedSeason }} SEASON IN PROGRESS
+            </div>
+            <h2 class="text-lg font-black text-white tracking-tight">
+              Trophy Room Unlocks Championship Week
+            </h2>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Seasonal honors, positional leaders, waiver awards, and full game-log receipts go live automatically once the championship round begins.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            <button
+              v-if="latestEligibleSeason != null"
+              type="button"
+              class="min-h-[44px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors cursor-pointer"
+              @click="setSelectedSeason(latestEligibleSeason)"
+            >
+              View {{ latestEligibleSeason }} Trophy Room
+            </button>
+            <button
+              type="button"
+              class="min-h-[44px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+              @click="setSelectedSeason(null)"
+            >
+              View All-Time Rafters
+            </button>
+          </div>
+        </section>
+      </template>
+
+      <!-- VIEW C: SPECIFIC YEAR (Completed OR Championship Week Live) -->
+      <template v-else>
+        <!-- Champion Spotlight OR Restrained Championship Week Live Strip -->
+        <section id="champion-spotlight" class="scroll-mt-20">
+          <ChampionshipSpotlight
+            v-if="hallOfFameData.featured_champion"
+            :champion="hallOfFameData.featured_champion"
+          />
+          <div
+            v-else-if="hallOfFameData.season_accolades?.is_in_progress"
+            class="relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0c111d] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div class="absolute top-0 inset-x-0 h-[2px] bg-emerald-500/75" />
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>CHAMPIONSHIP WEEK · IN PROGRESS</span>
+              </div>
+              <h2 class="text-sm sm:text-base font-black text-white mt-1">
+                {{ activeSeasonYear }} Title Game Live — Accolades Updating Through Final Scores
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">
+                The championship banner and title spotlight lock once final Week 17 scores are official.
+              </p>
+            </div>
+            <span class="text-[10px] font-mono font-bold uppercase px-2.5 py-1 rounded bg-slate-900 border border-slate-800 text-amber-300 self-start sm:self-auto shrink-0">
+              Banner Pending
+            </span>
+          </div>
+        </section>
+
+        <!-- Yearly League Accolades -->
+        <TrophyRoomAccolades
+          v-if="hallOfFameData.season_accolades"
+          :accolades="hallOfFameData.season_accolades"
+          @open-bounties="openBountiesDrawer"
+          @open-points="openPointsDrawer"
+          @open-activity="openActivityDrawer"
+          @open-taco="openTacoDrawer"
+          @open-upset="openUpsetDrawer"
+          @open-player="openPlayerDrawer"
+          @open-trade="openTradeDrawer"
+        />
+      </template>
     </div>
+
+    <!-- IN-PLACE DRILLDOWN DRAWERS -->
+    <UpsetLineupsDrawer
+      v-model="upsetDrawerOpen"
+      :upset="activeUpset"
+      :season-year="activeSeasonYear"
+    />
+    <PlayerGameLogDrawer
+      v-model="playerDrawerOpen"
+      :payload="activePlayerPayload"
+      :season-year="activeSeasonYear"
+    />
+    <TeamAccoladeDrawer
+      v-model="teamDrawerOpen"
+      :mode="teamDrawerMode"
+      :bounties="activeBounties"
+      :points-for="activePointsFor"
+      :least-active="activeLeastActive"
+      :season-year="activeSeasonYear"
+    />
+    <TacoAwardDrawer
+      v-model="tacoDrawerOpen"
+      :taco="activeTaco"
+      :season-year="activeSeasonYear"
+    />
+    <TradeAutopsyDrawer
+      v-model="tradeDrawerOpen"
+      :trade="activeFleeceTrade"
+    />
   </div>
 </template>
-
-<style scoped>
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-</style>

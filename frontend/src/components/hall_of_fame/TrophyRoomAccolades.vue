@@ -1,124 +1,417 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { SeasonAccolades } from '@/types/api';
-import LamarMvpCard from '@/components/hall_of_fame/LamarMvpCard.vue';
+import type {
+  SeasonAccolades,
+  MostBountiesAccolade,
+  MostPointsForAccolade,
+  BiggestUpsetAccolade,
+  PositionalMvpAccolade,
+  BestWaiverPickupAccolade,
+  BestBenchWarmerAccolade,
+  BestKeeperAccolade,
+  BiggestFleeceAccolade,
+  LeastActiveManagerAccolade,
+  AvatarVanishAccolade,
+  TacoAwardAccolade,
+  AccoladeLeaderboardEntry,
+  AvatarVanishLeaderboardEntry,
+  TradeDetail,
+} from '@/types/api';
+import type {
+  DrawerLeaderboardItem,
+  PlayerLogDrawerPayload,
+} from '@/components/hall_of_fame/PlayerGameLogDrawer.vue';
+import BountyMvpCard from '@/components/hall_of_fame/BountyMvpCard.vue';
+import ScoringChampCard from '@/components/hall_of_fame/ScoringChampCard.vue';
 import BiggestUpsetCard from '@/components/hall_of_fame/BiggestUpsetCard.vue';
+import AvatarVanishCard from '@/components/hall_of_fame/AvatarVanishCard.vue';
 import PositionalMvpsGrid from '@/components/hall_of_fame/PositionalMvpsGrid.vue';
-import SuperlativesGrid from '@/components/hall_of_fame/SuperlativesGrid.vue';
+import WaiverBenchPairGrid from '@/components/hall_of_fame/WaiverBenchPairGrid.vue';
+import FrontOfficeAwardsGrid from '@/components/hall_of_fame/FrontOfficeAwardsGrid.vue';
 import WorstManagerWeekCard from '@/components/hall_of_fame/WorstManagerWeekCard.vue';
-import { Medal, Sparkles } from 'lucide-vue-next';
 
 const props = defineProps<{
   accolades: SeasonAccolades;
 }>();
 
-const hasMarquee = computed(() =>
-  Boolean(props.accolades.lamar_jackson_mvp || props.accolades.biggest_upset)
+const emit = defineEmits<{
+  (e: 'open-bounties', bounties: MostBountiesAccolade): void;
+  (e: 'open-points', pointsFor: MostPointsForAccolade): void;
+  (e: 'open-activity', leastActive: LeastActiveManagerAccolade): void;
+  (e: 'open-taco', taco: TacoAwardAccolade): void;
+  (e: 'open-upset', upset: BiggestUpsetAccolade): void;
+  (e: 'open-player', payload: PlayerLogDrawerPayload): void;
+  (e: 'open-trade', trade: TradeDetail): void;
+}>();
+
+const hasHonors = computed(() =>
+  Boolean(
+    props.accolades.most_points_for ||
+      props.accolades.most_bounties ||
+      props.accolades.biggest_upset ||
+      props.accolades.avatar_last_airbender
+  )
 );
 
-const hasSuperlatives = computed(() =>
+const hasWaiverOrBench = computed(() =>
   Boolean(
     props.accolades.best_waiver_pickup ||
-      props.accolades.best_keeper ||
-      props.accolades.biggest_fleece ||
+      props.accolades.best_non_qb_waiver_pickup ||
       props.accolades.best_bench_warmer ||
-      props.accolades.least_active_manager
+      props.accolades.best_non_qb_bench_warmer
+  )
+);
+
+const hasFrontOffice = computed(() =>
+  Boolean(
+    props.accolades.best_keeper ||
+      props.accolades.biggest_fleece ||
+      props.accolades.least_active_manager ||
+      props.accolades.taco_award
   )
 );
 
 const hasAnyAccolades = computed(
   () =>
-    hasMarquee.value ||
+    hasHonors.value ||
     props.accolades.positional_mvps.length > 0 ||
-    hasSuperlatives.value ||
+    hasWaiverOrBench.value ||
+    hasFrontOffice.value ||
     Boolean(props.accolades.worst_manager_week)
 );
+
+function mapLeaderboardEntry(e: AccoladeLeaderboardEntry): DrawerLeaderboardItem {
+  return {
+    rank: e.rank,
+    playerId: e.player_id,
+    playerName: e.full_name,
+    position: e.default_position,
+    proTeam: e.pro_team,
+    headshotUrl: e.headshot_url,
+    teamName: e.team_name,
+    managerName: e.manager_name,
+    teamLogoUrl: e.logo_url,
+    primaryLabel: e.primary_label,
+    secondaryLabel: e.secondary_label,
+    contextTag: e.acquisition_label ?? undefined,
+    starterPoints: e.starter_points,
+    benchPoints: e.bench_points,
+    totalPoints: e.total_points,
+    playoffPoints: e.playoff_points,
+    weeksStarted: e.weeks_started,
+    benchWeeks: e.bench_weeks,
+    highWeek: e.high_week,
+    highWeekPoints: e.high_week_points,
+    weeklyLog: e.weekly_log ?? [],
+  };
+}
+
+function mapAvatarEntry(e: AvatarVanishLeaderboardEntry): DrawerLeaderboardItem {
+  const starterPts = (e.weekly_log ?? [])
+    .filter((w) => w.status === 'START')
+    .reduce((acc, w) => acc + w.actual_points, 0);
+  const benchPts = (e.weekly_log ?? [])
+    .filter((w) => w.status === 'BENCH')
+    .reduce((acc, w) => acc + w.actual_points, 0);
+  const totalPts = starterPts + benchPts;
+  const playoffPts = (e.weekly_log ?? [])
+    .filter((w) => w.is_playoff)
+    .reduce((acc, w) => acc + w.actual_points, 0);
+  const starts = (e.weekly_log ?? []).filter((w) => w.status === 'START').length;
+  const benchWks = (e.weekly_log ?? []).filter((w) => w.status === 'BENCH').length;
+  let highWk = 0;
+  let highPts = 0;
+  for (const w of e.weekly_log ?? []) {
+    if (w.actual_points > highPts) {
+      highPts = w.actual_points;
+      highWk = w.week;
+    }
+  }
+  return {
+    rank: e.rank,
+    playerId: e.player_id,
+    playerName: e.full_name,
+    position: e.default_position,
+    proTeam: e.pro_team,
+    headshotUrl: e.headshot_url,
+    teamName: e.team_name,
+    managerName: e.manager_name,
+    teamLogoUrl: e.logo_url,
+    primaryLabel: `\u2212${e.points_shortfall.toFixed(1)}`,
+    secondaryLabel: `${e.playoff_round_label} Wk ${e.week} · Proj ${e.projected_points.toFixed(1)} → ${e.actual_points.toFixed(1)}`,
+    contextTag: `Lost by ${e.loss_margin.toFixed(1)} vs ${e.opponent_team_name}`,
+    starterPoints: starterPts,
+    benchPoints: benchPts,
+    totalPoints: totalPts,
+    playoffPoints: playoffPts,
+    weeksStarted: starts,
+    benchWeeks: benchWks,
+    highWeek: highWk,
+    highWeekPoints: highPts,
+    highlightWeek: e.week,
+    highlightWeekLabel: 'VANISHED',
+    weeklyLog: e.weekly_log ?? [],
+  };
+}
+
+function handleSelectPositionalMvp(mvp: PositionalMvpAccolade) {
+  const lb = (mvp.leaderboard ?? []).map(mapLeaderboardEntry);
+  const winner: DrawerLeaderboardItem = lb[0] ?? {
+    rank: 1,
+    playerId: mvp.player_id,
+    playerName: mvp.full_name,
+    position: mvp.position,
+    proTeam: mvp.pro_team,
+    headshotUrl: mvp.headshot_url,
+    teamName: mvp.primary_team_name,
+    managerName: mvp.primary_manager_name,
+    teamLogoUrl: mvp.primary_team_logo_url,
+    primaryLabel: `${mvp.total_points.toFixed(1)} pts`,
+    secondaryLabel: `${(mvp.playoff_points ?? mvp.playoff_starter_points).toFixed(1)} PO pts · ${mvp.games_played} gms`,
+    contextTag: `${mvp.ppg.toFixed(1)} PPG`,
+    starterPoints: mvp.starter_points,
+    benchPoints: mvp.bench_points,
+    totalPoints: mvp.total_points,
+    playoffPoints: mvp.playoff_points ?? mvp.playoff_starter_points,
+    weeksStarted: mvp.weeks_started,
+    benchWeeks: mvp.bench_weeks,
+    highWeek: mvp.high_week,
+    highWeekPoints: mvp.high_week_points,
+    weeklyLog: mvp.weekly_log ?? [],
+  };
+
+  emit('open-player', {
+    awardEyebrow: `ALL-LEAGUE FIRST TEAM · ${mvp.position}`,
+    awardTitle: `Top ${mvp.position} Leaders`,
+    defaultFilter: 'all',
+    winner,
+    leaderboard: lb,
+  });
+}
+
+function handleSelectWaiver(w: BestWaiverPickupAccolade, isNonQb: boolean) {
+  const method =
+    w.acquisition_type === 'WAIVER'
+      ? w.faab_spent > 0
+        ? `$${w.faab_spent} FAAB`
+        : 'Waiver'
+      : 'Free Agent';
+  const lb = (w.leaderboard ?? []).map(mapLeaderboardEntry);
+  const winner: DrawerLeaderboardItem = lb[0] ?? {
+    rank: 1,
+    playerId: w.player_id,
+    playerName: w.full_name,
+    position: w.default_position,
+    proTeam: w.pro_team,
+    headshotUrl: w.headshot_url,
+    teamName: w.team_name,
+    managerName: w.manager_name,
+    teamLogoUrl: w.team_logo_url,
+    primaryLabel: `${w.starter_points.toFixed(1)} st`,
+    secondaryLabel: `Wk ${w.acquisition_week} ${method}`,
+    contextTag: `Added Wk ${w.acquisition_week} · ${method}`,
+    starterPoints: w.starter_points,
+    benchPoints: w.bench_points,
+    totalPoints: w.starter_points + w.bench_points,
+    playoffPoints: w.playoff_starter_points,
+    weeksStarted: w.weeks_started,
+    benchWeeks: w.bench_weeks,
+    highWeek: w.high_week,
+    highWeekPoints: w.high_week_points,
+    weeklyLog: w.weekly_log ?? [],
+  };
+
+  emit('open-player', {
+    awardEyebrow: isNonQb ? 'BEST WAIVER · NON-QB' : 'BEST WAIVER PICKUP',
+    awardTitle: isNonQb ? 'Top Non-QB Waiver Pickups' : 'Top Waiver Wire Pickups',
+    defaultFilter: 'all',
+    winner,
+    leaderboard: lb,
+  });
+}
+
+function handleSelectBench(b: BestBenchWarmerAccolade, isNonQb: boolean) {
+  const lb = (b.leaderboard ?? []).map(mapLeaderboardEntry);
+  const winner: DrawerLeaderboardItem = lb[0] ?? {
+    rank: 1,
+    playerId: b.player_id,
+    playerName: b.full_name,
+    position: b.default_position,
+    proTeam: b.pro_team,
+    headshotUrl: b.headshot_url,
+    teamName: b.primary_team_name,
+    managerName: b.primary_manager_name,
+    teamLogoUrl: b.primary_team_logo_url,
+    primaryLabel: `${b.bench_points.toFixed(1)} bench`,
+    secondaryLabel: `${b.bench_weeks} bench wks`,
+    contextTag: `Peak Bench: Wk ${b.best_bench_week} (${b.best_bench_week_points.toFixed(1)} pts)`,
+    starterPoints: b.starter_points,
+    benchPoints: b.bench_points,
+    totalPoints: b.starter_points + b.bench_points,
+    playoffPoints: 0,
+    weeksStarted: b.weeks_started,
+    benchWeeks: b.bench_weeks,
+    highWeek: b.high_week,
+    highWeekPoints: b.high_week_points,
+    weeklyLog: b.weekly_log ?? [],
+  };
+
+  emit('open-player', {
+    awardEyebrow: isNonQb ? 'BEST BENCH WARMER · NON-QB' : 'BEST BENCH WARMER',
+    awardTitle: isNonQb ? 'Top Non-QB Bench Warmers' : 'Top Bench Warmers',
+    defaultFilter: 'all',
+    winner,
+    leaderboard: lb,
+  });
+}
+
+function handleSelectKeeper(k: BestKeeperAccolade) {
+  const lb = (k.leaderboard ?? []).map(mapLeaderboardEntry);
+  const winner: DrawerLeaderboardItem = lb[0] ?? {
+    rank: 1,
+    playerId: k.player_id,
+    playerName: k.full_name,
+    position: k.default_position,
+    proTeam: k.pro_team,
+    headshotUrl: k.headshot_url,
+    teamName: k.team_name,
+    managerName: k.manager_name,
+    teamLogoUrl: k.team_logo_url,
+    primaryLabel: `${k.starter_points.toFixed(1)} st`,
+    secondaryLabel: `Kept Rd ${k.kept_round} (#${k.kept_overall_pick})`,
+    contextTag: `Kept Rd ${k.kept_round} (#${k.kept_overall_pick})`,
+    starterPoints: k.starter_points,
+    benchPoints: k.bench_points,
+    totalPoints: k.total_points,
+    playoffPoints: k.playoff_starter_points,
+    weeksStarted: k.weeks_started,
+    benchWeeks: k.bench_weeks,
+    highWeek: k.high_week,
+    highWeekPoints: k.high_week_points,
+    weeklyLog: k.weekly_log ?? [],
+  };
+
+  emit('open-player', {
+    awardEyebrow: `BEST KEEPER · RD ${k.kept_round}`,
+    awardTitle: 'Top Keepers',
+    defaultFilter: 'all',
+    winner,
+    leaderboard: lb,
+  });
+}
+
+function handleSelectAvatar(v: AvatarVanishAccolade) {
+  const lb = (v.leaderboard ?? []).map(mapAvatarEntry);
+  const winner = lb[0] ?? mapAvatarEntry({ rank: 1, ...v });
+
+  emit('open-player', {
+    awardEyebrow: 'AVATAR · PLAYOFFS',
+    awardTitle: 'Top Playoff Disappearances',
+    isAvatarVanish: true,
+    defaultFilter: 'all',
+    winner,
+    leaderboard: lb,
+  });
+}
+
+function handleSelectFleece(fleece: BiggestFleeceAccolade) {
+  if (fleece.trade_detail) {
+    emit('open-trade', fleece.trade_detail);
+  }
+}
 </script>
 
 <template>
-  <section v-if="hasAnyAccolades" id="trophy-accolades" class="space-y-6 scroll-mt-20">
-    <!-- Trophy Case Section Header -->
-    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div
-          class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 shadow-[0_0_15px_rgba(245,158,11,0.18)]"
-        >
-          <Medal class="w-4 h-4" />
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h2 class="text-base sm:text-xl font-black text-white tracking-tight">
-              {{ accolades.season_year }} Season Trophy Case
-            </h2>
-            <span
-              v-if="accolades.is_in_progress"
-              class="inline-flex items-center gap-1 text-[9.5px] font-mono font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>In Progress</span>
-            </span>
-          </div>
-          <p class="text-[11px] sm:text-xs text-slate-400 font-medium">
-            Yearly League Superlatives, Positional Crowns &amp; Coaching Receipts
-          </p>
-        </div>
+  <section v-if="hasAnyAccolades" id="trophy-accolades" class="space-y-8 scroll-mt-20">
+    <!-- Section Title Bar -->
+    <div class="flex flex-wrap items-end justify-between gap-2 pb-3 border-b border-slate-800/80">
+      <div>
+        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400 block">
+          SEASON ALMANAC
+        </span>
+        <h2 class="text-lg sm:text-xl font-black text-white tracking-tight mt-0.5">
+          {{ accolades.season_year }} League Accolades
+        </h2>
       </div>
-
-      <span class="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/30 shrink-0">
-        <Sparkles class="w-3 h-3" />
-        <span>PLAYOFF-WEIGHTED</span>
+      <span class="text-[11px] font-mono text-slate-500">
+        Tap any plaque for Top 12 rankings &amp; logs
       </span>
     </div>
 
-    <!-- 1. Marquee Honors: Lamar Jackson MVP & Biggest Upset -->
-    <div
-      v-if="hasMarquee"
-      id="marquee-awards"
-      class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4 scroll-mt-20"
-    >
-      <LamarMvpCard
-        v-if="accolades.lamar_jackson_mvp"
-        :mvp="accolades.lamar_jackson_mvp"
-        :season-year="accolades.season_year"
-      />
-      <BiggestUpsetCard
-        v-if="accolades.biggest_upset"
-        :upset="accolades.biggest_upset"
-      />
+    <!-- 1. Season Honors: Lamar Jackson Award (Most PF) + Most Bounties + Biggest Upset + Avatar Vanish -->
+    <div v-if="hasHonors" id="season-honors" class="space-y-3.5 scroll-mt-20">
+      <div
+        v-if="accolades.most_points_for || accolades.most_bounties"
+        class="grid grid-cols-1 lg:grid-cols-2 gap-3.5"
+      >
+        <ScoringChampCard
+          v-if="accolades.most_points_for"
+          :points-for="accolades.most_points_for"
+          :season-year="accolades.season_year"
+          @select="emit('open-points', accolades.most_points_for!)"
+        />
+        <BountyMvpCard
+          v-if="accolades.most_bounties"
+          :bounties="accolades.most_bounties"
+          :season-year="accolades.season_year"
+          @select="emit('open-bounties', accolades.most_bounties!)"
+        />
+      </div>
+
+      <div
+        v-if="accolades.biggest_upset || accolades.avatar_last_airbender"
+        class="grid grid-cols-1 gap-3.5"
+        :class="accolades.biggest_upset && accolades.avatar_last_airbender ? 'lg:grid-cols-2' : ''"
+      >
+        <BiggestUpsetCard
+          v-if="accolades.biggest_upset"
+          :upset="accolades.biggest_upset"
+          @select="emit('open-upset', accolades.biggest_upset!)"
+        />
+        <AvatarVanishCard
+          v-if="accolades.avatar_last_airbender"
+          :vanish="accolades.avatar_last_airbender"
+          @select="handleSelectAvatar(accolades.avatar_last_airbender!)"
+        />
+      </div>
     </div>
 
-    <!-- 2. All-League Positional MVPs (QB, RB, WR, TE, D/ST, K) -->
-    <div
-      v-if="accolades.positional_mvps.length > 0"
-      id="all-league"
-      class="scroll-mt-20"
-    >
+    <!-- 2. All-League First Team (Positional MVPs — Pure Total Points + Playoff Pts) -->
+    <div v-if="accolades.positional_mvps.length > 0" id="all-league" class="scroll-mt-20">
       <PositionalMvpsGrid
         :mvps="accolades.positional_mvps"
         :season-year="accolades.season_year"
+        @select-player="handleSelectPositionalMvp"
       />
     </div>
 
-    <!-- 3. Front Office & Roster Superlatives -->
-    <div v-if="hasSuperlatives" id="superlatives" class="space-y-3 scroll-mt-20">
-      <div>
-        <h3 class="text-sm sm:text-base font-black text-white uppercase tracking-tight">
-          League Superlatives &amp; Front Office Hardware
-        </h3>
-        <p class="text-[11px] text-slate-400 mt-0.5">
-          Waiver gems, franchise keepers, highway robberies, bench legends &amp; the least active GM
-        </p>
-      </div>
-      <SuperlativesGrid
+    <!-- 3. Waiver Wire & Bench Production (Overall + Non-QB pairs) -->
+    <div v-if="hasWaiverOrBench" id="waivers-bench" class="scroll-mt-20">
+      <WaiverBenchPairGrid
         :best-waiver="accolades.best_waiver_pickup"
-        :best-keeper="accolades.best_keeper"
+        :best-non-qb-waiver="accolades.best_non_qb_waiver_pickup"
         :best-bench-warmer="accolades.best_bench_warmer"
+        :best-non-qb-bench-warmer="accolades.best_non_qb_bench_warmer"
+        @select-waiver="handleSelectWaiver"
+        @select-bench="handleSelectBench"
+      />
+    </div>
+
+    <!-- 4. Front Office & Transactions -->
+    <div v-if="hasFrontOffice" id="front-office" class="scroll-mt-20">
+      <FrontOfficeAwardsGrid
+        :best-keeper="accolades.best_keeper"
         :biggest-fleece="accolades.biggest_fleece"
         :least-active="accolades.least_active_manager"
+        :taco-award="accolades.taco_award"
+        @select-keeper="handleSelectKeeper"
+        @select-fleece="handleSelectFleece"
+        @select-activity="emit('open-activity', $event)"
+        @select-taco="emit('open-taco', $event)"
       />
     </div>
 
-    <!-- 4. Hall of Shame: Worst Manager Week (Full Lineup) -->
+    <!-- 5. Lineup Mismanagement: Worst Manager Week -->
     <div v-if="accolades.worst_manager_week" id="worst-week" class="scroll-mt-20">
       <WorstManagerWeekCard :fumble="accolades.worst_manager_week" />
     </div>

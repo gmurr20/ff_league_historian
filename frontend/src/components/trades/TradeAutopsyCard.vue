@@ -2,7 +2,7 @@
 import type { TradeDetail, TradePlayerAsset, TradeSide } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import PlayerAvatar from '@/components/ui/PlayerAvatar.vue';
-import { ChevronRight, Sparkles, Ticket } from 'lucide-vue-next';
+import { ChevronRight, Ticket } from 'lucide-vue-next';
 import {
   positionTextClass,
   gradeTileClass,
@@ -225,9 +225,9 @@ function pickTitle(asset: TradePlayerAsset): string {
                     <span>{{ asset.post_trade_total_points.toFixed(1) }} ROS</span>
                     <span
                       v-if="asset.post_trade_playoff_bonus_points > 0.05"
-                      class="inline-flex items-center gap-0.5 text-amber-300 font-semibold"
+                      class="inline-flex items-center px-1 py-0.2 rounded bg-amber-500/15 text-amber-300 font-semibold"
                     >
-                      <Sparkles class="w-2.5 h-2.5" />+{{ asset.post_trade_playoff_bonus_points.toFixed(1) }} PO
+                      +{{ asset.post_trade_playoff_bonus_points.toFixed(1) }} PO
                     </span>
                     <span
                       v-if="asset.flipped_chain_label"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TradePlayerAsset } from '@/types/api';
 import PlayerAvatar from '@/components/ui/PlayerAvatar.vue';
-import { Ticket, Sparkles, Repeat2, AlertTriangle } from 'lucide-vue-next';
+import { Ticket, Trophy, Repeat2, AlertTriangle } from 'lucide-vue-next';
 import {
   positionBadgeClass,
   rosRankPillClass,
@@ -223,7 +223,7 @@ function displayRosRank(asset: TradePlayerAsset): string {
         class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-200"
       >
         <span class="inline-flex items-center gap-1.5 font-sans font-medium">
-          <Sparkles class="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <Trophy class="w-3.5 h-3.5 text-amber-400 shrink-0" />
           Playoff starter bonus (+25%)
         </span>
         <span class="font-bold text-amber-300 tabular-nums">

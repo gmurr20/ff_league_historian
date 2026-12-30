@@ -331,13 +331,28 @@ export interface HallOfFameBanner {
 
 export interface ChampionshipMatchupDetail {
   week: number;
+  weeks: number[];
   matchup_id: number | null;
+  champion_team_id: number;
+  champion_team_name: string;
+  champion_manager_name: string;
+  champion_logo_url: string | null;
+  champion_score: number;
+  champion_projected_score: number;
+  champion_bench_points: number;
+  champion_starters: TrophyLineupPlayer[];
+  champion_bench: TrophyLineupPlayer[];
   winning_score: number;
   runner_up_team_id: number | null;
   runner_up_team_name: string;
   runner_up_manager_name: string | null;
   runner_up_logo_url: string | null;
   runner_up_score: number;
+  runner_up_projected_score: number;
+  runner_up_bench_points: number;
+  runner_up_starters: TrophyLineupPlayer[];
+  runner_up_bench: TrophyLineupPlayer[];
+  margin: number;
   margin_of_victory: number;
 }
 
@@ -380,9 +395,11 @@ export interface TrophyBountyReceipt {
   entry_type: string;
   points: number;
   amount: number;
+  opponent_team_name: string | null;
+  result: "WIN" | "LOSS" | "TIE" | null;
 }
 
-export interface LamarJacksonMvpAccolade {
+export interface MostBountiesAccolade {
   manager_id: number;
   manager_name: string;
   team_id: number;
@@ -393,8 +410,94 @@ export interface LamarJacksonMvpAccolade {
   high_score_loss_bounties: number;
   total_bounty_cash: number;
   points_for: number;
-  is_regular_season_points_leader: boolean;
   bounty_receipts: TrophyBountyReceipt[];
+}
+
+export interface TeamWeeklyScoreEntry {
+  week: number;
+  points: number;
+  league_rank: number;
+  opponent_team_name: string | null;
+  opponent_points: number | null;
+  result: "WIN" | "LOSS" | "TIE" | "BYE" | null;
+  is_playoff: boolean;
+  was_weekly_high_score: boolean;
+}
+
+export interface MostPointsForAccolade {
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  points_for: number;
+  ppg: number;
+  weeks_played: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  high_week: number;
+  high_week_points: number;
+  low_week: number;
+  low_week_points: number;
+  payout_amount: number;
+  weekly_scores: TeamWeeklyScoreEntry[];
+}
+
+export type PlayerWeeklyLogStatus = "START" | "BENCH" | "IR" | "BYE";
+
+export interface PlayerWeeklyLogEntry {
+  week: number;
+  team_id: number;
+  team_name: string;
+  slot_position: string;
+  status: PlayerWeeklyLogStatus;
+  is_starter: boolean;
+  is_playoff: boolean;
+  actual_points: number;
+  projected_points: number;
+  is_acquisition_week: boolean;
+}
+
+export interface TrophyLineupPlayer {
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+  slot_position: string;
+  is_starter: boolean;
+  actual_points: number;
+  projected_points: number;
+  is_optimal?: boolean;
+}
+
+export interface AccoladeLeaderboardEntry {
+  rank: number;
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+  manager_id: number | null;
+  manager_name: string;
+  team_id: number | null;
+  team_name: string;
+  logo_url: string | null;
+  primary_value: number;
+  primary_label: string;
+  secondary_label: string;
+  starter_points: number;
+  bench_points: number;
+  total_points: number;
+  weeks_started: number;
+  bench_weeks: number;
+  playoff_points: number;
+  high_week: number;
+  high_week_points: number;
+  acquisition_label: string | null;
+  weekly_log: PlayerWeeklyLogEntry[];
 }
 
 export interface BestWaiverPickupAccolade {
@@ -417,7 +520,34 @@ export interface BestWaiverPickupAccolade {
   bench_points: number;
   weighted_score: number;
   weeks_started: number;
+  bench_weeks: number;
+  high_week: number;
+  high_week_points: number;
   ppg_started: number;
+  weekly_log: PlayerWeeklyLogEntry[];
+  leaderboard: AccoladeLeaderboardEntry[];
+}
+
+export interface ManagerActivityEntry {
+  rank: number;
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  total_moves: number;
+  waiver_claims: number;
+  free_agent_adds: number;
+  trades_completed: number;
+  drops: number;
+  faab_spent: number;
+  faab_remaining: number;
+  activity_score: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  points_for: number;
 }
 
 export interface LeastActiveManagerAccolade {
@@ -426,9 +556,15 @@ export interface LeastActiveManagerAccolade {
   team_id: number;
   team_name: string;
   logo_url: string | null;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  points_for: number;
   trades_count: number;
   waiver_pickups: number;
   free_agent_pickups: number;
+  drops: number;
   total_moves: number;
   faab_budget: number;
   faab_spent: number;
@@ -436,6 +572,7 @@ export interface LeastActiveManagerAccolade {
   activity_score: number;
   league_avg_activity_score: number;
   formula_note: string;
+  leaderboard: ManagerActivityEntry[];
 }
 
 export interface FleeceAssetSummary {
@@ -473,6 +610,7 @@ export interface BiggestFleeceAccolade {
   point_differential: number;
   total_points_involved: number;
   verdict_label: string;
+  trade_detail: TradeDetail;
 }
 
 export interface PositionalMvpAccolade {
@@ -488,25 +626,21 @@ export interface PositionalMvpAccolade {
   weighted_score: number;
   total_points: number;
   starter_points: number;
+  playoff_points: number;
   playoff_starter_points: number;
   playoff_bonus_points: number;
   bench_points: number;
   games_played: number;
   weeks_started: number;
+  bench_weeks: number;
+  high_week: number;
+  high_week_points: number;
   ppg: number;
+  weekly_log: PlayerWeeklyLogEntry[];
+  leaderboard: AccoladeLeaderboardEntry[];
 }
 
-export interface WorstWeekLineupPlayer {
-  player_id: number;
-  full_name: string;
-  default_position: string;
-  pro_team: string;
-  headshot_url: string | null;
-  slot_position: string;
-  actual_points: number;
-  projected_points: number;
-  is_optimal: boolean;
-}
+export type WorstWeekLineupPlayer = TrophyLineupPlayer;
 
 export interface WorstManagerWeekAccolade {
   week: number;
@@ -524,8 +658,8 @@ export interface WorstManagerWeekAccolade {
   opponent_score: number;
   did_lose: boolean;
   would_have_won: boolean;
-  starters: WorstWeekLineupPlayer[];
-  bench: WorstWeekLineupPlayer[];
+  starters: TrophyLineupPlayer[];
+  bench: TrophyLineupPlayer[];
 }
 
 export interface BestBenchWarmerAccolade {
@@ -540,9 +674,14 @@ export interface BestBenchWarmerAccolade {
   primary_team_logo_url: string | null;
   bench_points: number;
   starter_points: number;
+  weeks_started: number;
   bench_weeks: number;
   best_bench_week: number;
   best_bench_week_points: number;
+  high_week: number;
+  high_week_points: number;
+  weekly_log: PlayerWeeklyLogEntry[];
+  leaderboard: AccoladeLeaderboardEntry[];
 }
 
 export interface BestKeeperAccolade {
@@ -562,12 +701,69 @@ export interface BestKeeperAccolade {
   starter_points: number;
   playoff_starter_points: number;
   playoff_bonus_points: number;
+  bench_points: number;
   weighted_score: number;
   weeks_started: number;
+  bench_weeks: number;
+  high_week: number;
+  high_week_points: number;
   ppg: number;
+  weekly_log: PlayerWeeklyLogEntry[];
+  leaderboard: AccoladeLeaderboardEntry[];
+}
+
+export interface AvatarVanishLeaderboardEntry {
+  rank: number;
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+  slot_position: string;
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  week: number;
+  playoff_round_label: string;
+  projected_points: number;
+  actual_points: number;
+  points_shortfall: number;
+  team_score: number;
+  opponent_team_name: string;
+  opponent_score: number;
+  loss_margin: number;
+  weekly_log: PlayerWeeklyLogEntry[];
+}
+
+export interface AvatarVanishAccolade {
+  player_id: number;
+  full_name: string;
+  default_position: string;
+  pro_team: string;
+  headshot_url: string | null;
+  slot_position: string;
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  week: number;
+  playoff_round_label: string;
+  projected_points: number;
+  actual_points: number;
+  points_shortfall: number;
+  team_score: number;
+  opponent_team_name: string;
+  opponent_score: number;
+  loss_margin: number;
+  weekly_log: PlayerWeeklyLogEntry[];
+  leaderboard: AvatarVanishLeaderboardEntry[];
 }
 
 export interface BiggestUpsetAccolade {
+  matchup_id: number;
   week: number;
   is_playoff: boolean;
   matchup_type: string;
@@ -578,6 +774,9 @@ export interface BiggestUpsetAccolade {
   underdog_logo_url: string | null;
   underdog_projected: number;
   underdog_actual: number;
+  underdog_bench_points: number;
+  underdog_starters: TrophyLineupPlayer[];
+  underdog_bench: TrophyLineupPlayer[];
   favorite_team_id: number;
   favorite_team_name: string;
   favorite_manager_id: number;
@@ -585,6 +784,9 @@ export interface BiggestUpsetAccolade {
   favorite_logo_url: string | null;
   favorite_projected: number;
   favorite_actual: number;
+  favorite_bench_points: number;
+  favorite_starters: TrophyLineupPlayer[];
+  favorite_bench: TrophyLineupPlayer[];
   projection_deficit: number;
   actual_margin: number;
   total_swing: number;
@@ -594,23 +796,94 @@ export interface BiggestUpsetAccolade {
   top_hero_headshot_url: string | null;
 }
 
+export type TacoIncidentReason =
+  | "EMPTY_SLOT"
+  | "OUT"
+  | "IR"
+  | "SUSP"
+  | "BYE"
+  | "INACTIVE";
+
+export interface TacoIncident {
+  week: number;
+  is_playoff: boolean;
+  player_id: number | null;
+  player_name: string;
+  default_position: string;
+  headshot_url: string | null;
+  slot_position: string;
+  reason: TacoIncidentReason;
+  reason_label: string;
+  projected_points: number;
+  actual_points: number;
+  opponent_team_name: string | null;
+  team_score: number;
+  opponent_score: number | null;
+  result: "WIN" | "LOSS" | "TIE" | null;
+}
+
+export interface TacoLeaderboardEntry {
+  rank: number;
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  total_incidents: number;
+  weeks_affected: number;
+  empty_slots: number;
+  out_ir_starts: number;
+  bye_inactive_starts: number;
+  losses_with_taco: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  incidents: TacoIncident[];
+}
+
+export interface TacoAwardAccolade {
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  total_incidents: number;
+  weeks_affected: number;
+  empty_slots: number;
+  out_ir_starts: number;
+  bye_inactive_starts: number;
+  losses_with_taco: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  incidents: TacoIncident[];
+  leaderboard: TacoLeaderboardEntry[];
+}
+
 export interface SeasonAccolades {
   season_year: number;
   is_in_progress: boolean;
-  lamar_jackson_mvp: LamarJacksonMvpAccolade | null;
+  most_bounties: MostBountiesAccolade | null;
+  most_points_for: MostPointsForAccolade | null;
   best_waiver_pickup: BestWaiverPickupAccolade | null;
+  best_non_qb_waiver_pickup: BestWaiverPickupAccolade | null;
   least_active_manager: LeastActiveManagerAccolade | null;
   biggest_fleece: BiggestFleeceAccolade | null;
   positional_mvps: PositionalMvpAccolade[];
   worst_manager_week: WorstManagerWeekAccolade | null;
   best_bench_warmer: BestBenchWarmerAccolade | null;
+  best_non_qb_bench_warmer: BestBenchWarmerAccolade | null;
   best_keeper: BestKeeperAccolade | null;
   biggest_upset: BiggestUpsetAccolade | null;
+  avatar_last_airbender: AvatarVanishAccolade | null;
+  taco_award: TacoAwardAccolade | null;
 }
 
 export interface HallOfFameResponse {
   reigning_champion_year: number;
-  selected_season: number;
+  selected_season: number | null;
   available_seasons: number[];
   banners: HallOfFameBanner[];
   featured_champion: FeaturedChampion | null;

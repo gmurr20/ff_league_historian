@@ -3,20 +3,38 @@ import type { HallOfFameBanner } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import { Trophy, Crown, Check } from 'lucide-vue-next';
 
-defineProps<{
-  banners: HallOfFameBanner[];
-  selectedSeason: number;
-}>();
+withDefaults(
+  defineProps<{
+    banners: HallOfFameBanner[];
+    selectedSeason?: number | null;
+  }>(),
+  {
+    selectedSeason: null,
+  }
+);
 
 const emit = defineEmits<{
   (e: 'selectSeason', seasonYear: number): void;
 }>();
+
+function formatPointsFor(pf: number | null | undefined): string {
+  return (pf ?? 0).toLocaleString('en-US', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
+
+function formatRecord(banner: HallOfFameBanner): string {
+  return banner.ties > 0
+    ? `${banner.wins}-${banner.losses}-${banner.ties}`
+    : `${banner.wins}-${banner.losses}`;
+}
 </script>
 
 <template>
   <div class="relative">
     <!-- Stadium Arena Rafters Steel Truss (Ceiling structure) -->
-    <div class="relative bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 rounded-2xl border border-slate-700/80 p-3 mb-2 shadow-lg">
+    <div class="relative bg-gradient-to-r from-slate-900 via-[#0f1626] to-slate-900 rounded-2xl border border-slate-700/80 p-3 mb-2 shadow-lg">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
@@ -38,16 +56,27 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <!-- Suspension Cables & Banners Row -->
+    <!-- Suspension Cables & Banners Row (2-col grid on mobile for 2 banners so neither clips) -->
     <div
-      class="flex items-start gap-4 overflow-x-auto pb-4 pt-1 px-2 -mx-2 snap-x snap-mandatory scroll-smooth no-scrollbar select-none"
-      :class="banners.length <= 1 ? 'justify-center' : 'justify-start sm:justify-center'"
+      class="pb-4 pt-1 select-none"
+      :class="
+        banners.length === 2
+          ? 'grid grid-cols-2 gap-2.5 sm:flex sm:items-stretch sm:justify-center sm:gap-4'
+          : banners.length <= 1
+            ? 'flex items-stretch justify-center gap-4'
+            : 'flex items-stretch gap-3 sm:gap-4 overflow-x-auto px-2 -mx-2 snap-x snap-mandatory scroll-smooth no-scrollbar justify-start sm:justify-center'
+      "
     >
       <div
         v-for="banner in banners"
         :key="banner.season_year"
         @click="emit('selectSeason', banner.season_year)"
-        class="group relative shrink-0 w-[180px] sm:w-[195px] snap-center cursor-pointer flex flex-col items-center transition-transform duration-200 hover:-translate-y-1"
+        class="group relative cursor-pointer flex flex-col items-center transition-transform duration-200 hover:-translate-y-1"
+        :class="
+          banners.length === 2
+            ? 'w-full sm:w-[195px] sm:shrink-0'
+            : 'shrink-0 w-[168px] sm:w-[195px] snap-center'
+        "
       >
         <!-- Authentic Steel Suspension Cables connecting banner to ceiling rafters -->
         <div class="w-full flex justify-between px-6 mb-[-1px] z-10">
@@ -66,11 +95,11 @@ const emit = defineEmits<{
 
         <!-- The Rafter Championship Banner (Authentic Fabric Pennant with Stitched Border) -->
         <div
-          class="relative w-full rounded-b-2xl pt-4 pb-6 px-3 flex flex-col items-center text-center overflow-hidden transition-all duration-300 banner-shadow"
+          class="relative w-full flex-1 rounded-b-2xl pt-4 pb-6 px-3 flex flex-col items-center text-center overflow-hidden transition-all duration-300 banner-shadow"
           :class="[
             selectedSeason === banner.season_year
               ? 'bg-gradient-to-b from-amber-950 via-slate-900 to-slate-950 border-2 border-amber-400 shadow-[0_12px_28px_rgba(245,158,11,0.3)] ring-1 ring-amber-300/40'
-              : 'bg-gradient-to-b from-slate-850 via-slate-900 to-slate-950 border-2 border-slate-700/80 hover:border-slate-500/80 shadow-md',
+              : 'bg-gradient-to-b from-[#0f1626] via-slate-900 to-slate-950 border-2 border-slate-700/80 hover:border-slate-500/80 shadow-md',
           ]"
         >
           <!-- Embroidered Inset Stitched Border (heavy athletic felt embroidery look) -->
@@ -129,27 +158,27 @@ const emit = defineEmits<{
             </span>
           </div>
 
-          <!-- Franchise Name in Bold Athletic condensed text -->
-          <h4 class="relative z-10 font-black text-sm text-white tracking-tight uppercase line-clamp-1 mt-1">
+          <!-- Full Franchise Name (never clamped or truncated) -->
+          <h4 class="relative z-10 font-black text-xs sm:text-sm text-white tracking-tight uppercase break-words leading-snug mt-1 w-full">
             {{ banner.team_name }}
           </h4>
-          <p class="relative z-10 text-[11px] font-bold text-amber-300/90 truncate max-w-full">
+          <p class="relative z-10 text-[11px] font-bold text-amber-300/90 truncate max-w-full mb-3">
             {{ banner.manager_name }}
           </p>
 
-          <!-- Banner Bottom Stats (Record, Finals, Total Earnings) -->
-          <div class="relative z-10 w-full mt-3 pt-2.5 border-t border-slate-800/80 text-[10px] font-mono text-slate-400 flex flex-col gap-1">
-            <div class="flex items-center justify-between">
-              <span class="tracking-wider">RECORD</span>
-              <span class="font-bold text-slate-200">{{ banner.wins }}-{{ banner.losses }}</span>
+          <!-- Banner Bottom Stats (Record, Finals, Points For) -->
+          <div class="relative z-10 w-full mt-auto pt-2.5 border-t border-slate-800/80 text-[10px] font-mono text-slate-400 flex flex-col gap-1 tabular-nums">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="tracking-wider shrink-0">RECORD</span>
+              <span class="font-bold text-slate-200 whitespace-nowrap">{{ formatRecord(banner) }}</span>
             </div>
-            <div class="flex items-center justify-between">
-              <span class="tracking-wider">FINALS</span>
-              <span class="font-bold text-emerald-400">{{ banner.championship_score.toFixed(1) }} pts</span>
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="tracking-wider shrink-0">FINALS</span>
+              <span class="font-bold text-emerald-400 whitespace-nowrap">{{ banner.championship_score.toFixed(1) }} pts</span>
             </div>
-            <div class="flex items-center justify-between">
-              <span class="tracking-wider">PRIZE</span>
-              <span class="font-bold text-amber-400">${{ banner.payout_amount.toFixed(0) }}</span>
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="tracking-wider shrink-0">POINTS FOR</span>
+              <span class="font-bold text-amber-400 whitespace-nowrap">{{ formatPointsFor(banner.points_for) }}</span>
             </div>
           </div>
 
@@ -173,9 +202,9 @@ const emit = defineEmits<{
           </div>
           <div
             v-else
-            class="relative z-10 mt-3 w-full py-1 text-[10px] font-mono text-slate-500 group-hover:text-slate-300 transition-colors"
+            class="relative z-10 mt-3 w-full py-1 text-[10px] font-mono text-slate-400 group-hover:text-amber-300 transition-colors"
           >
-            Inspect Banner
+            Open {{ banner.season_year }} Room ›
           </div>
         </div>
       </div>

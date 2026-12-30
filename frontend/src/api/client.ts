@@ -95,7 +95,8 @@ export async function fetchStandings(
 export async function fetchHallOfFame(
   season?: number | string | null
 ): Promise<HallOfFameResponse> {
-  const query = season != null ? `?season=${season}` : '';
+  const query =
+    season !== undefined ? (season !== null ? `?season=${season}` : '?season=all') : '';
   return request<HallOfFameResponse>(`/api/v1/hall-of-fame${query}`);
 }
 

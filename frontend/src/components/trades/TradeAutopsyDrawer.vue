@@ -12,7 +12,6 @@ import {
   Hash,
   HelpCircle,
   Scale,
-  Sparkles,
 } from 'lucide-vue-next';
 import { gradeBadgeClass, weekLabel, shortDate } from '@/components/trades/tradeUi';
 
@@ -196,13 +195,13 @@ const comparisonRows = computed(() => {
             v-if="sideA.total_playoff_bonus_points > 0.05"
             class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30"
           >
-            <Sparkles class="w-3 h-3" />{{ sideA.team_name }}: +{{ sideA.total_playoff_bonus_points.toFixed(1) }} playoff bonus
+            {{ sideA.team_name }}: +{{ sideA.total_playoff_bonus_points.toFixed(1) }} playoff bonus
           </span>
           <span
             v-if="sideB.total_playoff_bonus_points > 0.05"
             class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30"
           >
-            <Sparkles class="w-3 h-3" />{{ sideB.team_name }}: +{{ sideB.total_playoff_bonus_points.toFixed(1) }} playoff bonus
+            {{ sideB.team_name }}: +{{ sideB.total_playoff_bonus_points.toFixed(1) }} playoff bonus
           </span>
           <span
             v-if="sideA.waiver_slot_credit > 0"

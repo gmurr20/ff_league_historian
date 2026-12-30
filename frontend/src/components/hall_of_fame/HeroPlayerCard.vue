@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import type { HallOfFameHeroPlayer } from '@/types/api';
+import { positionBadgeClass } from '@/components/trades/tradeUi';
 
 const props = defineProps<{
   player: HallOfFameHeroPlayer;
@@ -8,31 +9,18 @@ const props = defineProps<{
 
 const imgFailed = ref(false);
 
-const positionBadge = computed(() => {
-  switch (props.player.default_position.toUpperCase()) {
-    case 'QB':
-      return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
-    case 'RB':
-      return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
-    case 'WR':
-      return 'bg-sky-500/20 text-sky-300 border-sky-500/40';
-    case 'TE':
-      return 'bg-orange-500/20 text-orange-300 border-orange-500/40';
-    default:
-      return 'bg-purple-500/20 text-purple-300 border-purple-500/40';
-  }
-});
+const positionBadge = computed(() => positionBadgeClass(props.player.default_position));
 
 const barColor = computed(() => {
   switch (props.player.default_position.toUpperCase()) {
     case 'QB':
-      return 'bg-amber-400';
+      return 'bg-rose-400';
     case 'RB':
       return 'bg-emerald-400';
     case 'WR':
       return 'bg-sky-400';
     case 'TE':
-      return 'bg-orange-400';
+      return 'bg-amber-400';
     default:
       return 'bg-purple-400';
   }
@@ -49,7 +37,7 @@ const initials = computed(() => {
 
 <template>
   <div
-    class="relative rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 transition-all duration-200 hover:border-slate-700 hover:bg-slate-850 select-none shadow-sm"
+    class="relative rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 transition-all duration-200 hover:border-slate-700 hover:bg-[#0f1626] select-none shadow-sm"
   >
     <!-- Top Header: Rank & Role -->
     <div class="flex items-center justify-between gap-2 mb-3">

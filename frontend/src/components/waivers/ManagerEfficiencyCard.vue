@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { ManagerEfficiency } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
-import { DollarSign, CheckCircle2, XCircle, TrendingUp, Sparkles, UserPlus, UserMinus } from 'lucide-vue-next';
+import { DollarSign, CheckCircle2, XCircle, TrendingUp, UserPlus, UserMinus } from 'lucide-vue-next';
 
 const props = defineProps<{
   manager: ManagerEfficiency;
@@ -68,7 +68,6 @@ const successRatePercent = computed(() => {
                 : 'bg-slate-800 text-slate-400 border-slate-700'
           "
         >
-          <Sparkles class="w-3 h-3 text-emerald-400" />
           <span>{{ manager.points_per_faab_dollar != null ? `${manager.points_per_faab_dollar.toFixed(2)} pts/$` : 'N/A' }}</span>
         </div>
         <div class="text-[10px] text-slate-500 font-medium mt-0.5">

@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Scale,
   Calendar,
-  Sparkles,
+  Flame,
   Info,
 } from 'lucide-vue-next';
 
@@ -176,7 +176,7 @@ function getEventIcon(eventType: string) {
     case 'INJURY_OUT':
       return AlertTriangle;
     case 'BIG_GAME':
-      return Sparkles;
+      return Flame;
     case 'BENCH_BOOM':
       return Zap;
     case 'FLIPPED':
