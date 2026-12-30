@@ -13,6 +13,8 @@ import type {
   LeastActiveManagerAccolade,
   AvatarVanishAccolade,
   TacoAwardAccolade,
+  BestLoserAccolade,
+  SeasonLuckAccolade,
   WorstManagerWeekAccolade,
   AccoladeLeaderboardEntry,
   AvatarVanishLeaderboardEntry,
@@ -29,6 +31,7 @@ import AvatarVanishCard from '@/components/hall_of_fame/AvatarVanishCard.vue';
 import PositionalMvpsGrid from '@/components/hall_of_fame/PositionalMvpsGrid.vue';
 import WaiverBenchPairGrid from '@/components/hall_of_fame/WaiverBenchPairGrid.vue';
 import FrontOfficeAwardsGrid from '@/components/hall_of_fame/FrontOfficeAwardsGrid.vue';
+import SeasonLuckPairGrid from '@/components/hall_of_fame/SeasonLuckPairGrid.vue';
 import WorstManagerWeekCard from '@/components/hall_of_fame/WorstManagerWeekCard.vue';
 
 const props = defineProps<{
@@ -40,6 +43,8 @@ const emit = defineEmits<{
   (e: 'open-points', pointsFor: MostPointsForAccolade): void;
   (e: 'open-activity', leastActive: LeastActiveManagerAccolade): void;
   (e: 'open-taco', taco: TacoAwardAccolade): void;
+  (e: 'open-best-loser', loser: BestLoserAccolade): void;
+  (e: 'open-luck', accolade: SeasonLuckAccolade, mode: 'luckiest' | 'unluckiest'): void;
   (e: 'open-worst-week', fumble: WorstManagerWeekAccolade): void;
   (e: 'open-upset', upset: BiggestUpsetAccolade): void;
   (e: 'open-player', payload: PlayerLogDrawerPayload): void;
@@ -69,13 +74,19 @@ const hasFrontOffice = computed(() =>
     props.accolades.best_keeper ||
       props.accolades.biggest_fleece ||
       props.accolades.least_active_manager ||
-      props.accolades.taco_award
+      props.accolades.taco_award ||
+      props.accolades.best_loser
   )
+);
+
+const hasLuck = computed(() =>
+  Boolean(props.accolades.luckiest_team || props.accolades.unluckiest_team)
 );
 
 const hasUnifiedAccolades = computed(
   () =>
     hasHonors.value ||
+    hasLuck.value ||
     hasWaiverOrBench.value ||
     hasFrontOffice.value ||
     Boolean(props.accolades.worst_manager_week)
@@ -376,6 +387,14 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
         />
       </div>
 
+      <!-- Luckiest & Unluckiest Teams (Regular Season vs Median) -->
+      <SeasonLuckPairGrid
+        v-if="hasLuck"
+        :luckiest="accolades.luckiest_team"
+        :unluckiest="accolades.unluckiest_team"
+        @select="(acc, mode) => emit('open-luck', acc, mode)"
+      />
+
       <!-- Waiver Wire & Bench Warmers -->
       <WaiverBenchPairGrid
         v-if="hasWaiverOrBench"
@@ -387,17 +406,19 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
         @select-bench="handleSelectBench"
       />
 
-      <!-- Keepers, Trades, Least Active & The Taco Award -->
+      <!-- Keepers, Trades, Least Active, The Taco Award & Best Loser -->
       <FrontOfficeAwardsGrid
         v-if="hasFrontOffice"
         :best-keeper="accolades.best_keeper"
         :biggest-fleece="accolades.biggest_fleece"
         :least-active="accolades.least_active_manager"
         :taco-award="accolades.taco_award"
+        :best-loser="accolades.best_loser"
         @select-keeper="handleSelectKeeper"
         @select-fleece="handleSelectFleece"
         @select-activity="emit('open-activity', $event)"
         @select-taco="emit('open-taco', $event)"
+        @select-best-loser="emit('open-best-loser', $event)"
       />
 
       <!-- Worst Manager Week -->

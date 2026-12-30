@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import re
+import statistics
 from collections import Counter, defaultdict
 from decimal import Decimal
 from typing import Any
@@ -2537,6 +2538,362 @@ def _compute_taco_award(
     return winner
 
 
+def _compute_best_loser(
+    season: Season,
+    teams: list[Team],
+    team_map: dict[int, Team],
+    mgr_map: dict[int, Manager],
+    matchups: list[Matchup],
+    earnings: list[EarningsLedger],
+) -> dict[str, Any] | None:
+    """Crown 'Best Loser' — manager with the most WEEKLY_HIGH_SCORE_LOSS awards.
+
+    Uses `earnings_ledger` (`WEEKLY_HIGH_SCORE_LOSS`) when weekly bounty ledger rows exist,
+    falling back to deriving weekly highest losing score from completed regular-season
+    matchups when no weekly bounty ledger entries exist for the season.
+    """
+    if not teams:
+        return None
+
+    # Map (week, team_id) -> (team_score, opp_name, opp_score) for receipt enrichment
+    week_match_scores: dict[tuple[int, int], tuple[float, str | None, float | None]] = {}
+    for m in matchups:
+        if not m.is_completed or m.away_team_id is None:
+            continue
+        h_pts = round(float(m.home_score or 0.0), 2)
+        a_pts = round(float(m.away_score or 0.0), 2)
+        h_team = team_map.get(m.home_team_id)
+        a_team = team_map.get(m.away_team_id)
+        week_match_scores[(m.week, m.home_team_id)] = (
+            h_pts,
+            a_team.team_name if a_team else None,
+            a_pts,
+        )
+        week_match_scores[(m.week, m.away_team_id)] = (
+            a_pts,
+            h_team.team_name if h_team else None,
+            h_pts,
+        )
+
+    has_any_weekly_bounty_ledger = any(
+        e.entry_type in ("WEEKLY_HIGH_SCORE", "WEEKLY_HIGH_SCORE_LOSS") and e.week is not None
+        for e in earnings
+    )
+    high_loss_entries = [
+        e
+        for e in earnings
+        if e.entry_type == "WEEKLY_HIGH_SCORE_LOSS" and e.week is not None
+    ]
+
+    receipts_by_team: dict[int, list[dict[str, Any]]] = defaultdict(list)
+
+    if has_any_weekly_bounty_ledger:
+        for e in high_loss_entries:
+            wk = int(e.week or 0)
+            m_info = week_match_scores.get((wk, e.team_id))
+            desc_pts = _extract_points_from_desc(e.description)
+            pts = m_info[0] if (m_info is not None and m_info[0] > 0.0) else round(desc_pts, 2)
+            opp_name = m_info[1] if m_info is not None else None
+            opp_pts = m_info[2] if m_info is not None else None
+            loss_margin = (
+                round(max(0.0, opp_pts - pts), 2)
+                if opp_pts is not None
+                else None
+            )
+            receipts_by_team[e.team_id].append(
+                {
+                    "week": wk,
+                    "points": round(pts, 2),
+                    "opponent_team_name": opp_name,
+                    "opponent_points": opp_pts,
+                    "loss_margin": loss_margin,
+                    "amount": round(float(e.amount or 0.0), 2),
+                }
+            )
+    else:
+        reg_by_week: dict[int, list[Matchup]] = defaultdict(list)
+        for m in matchups:
+            if m.matchup_type == "REGULAR" and m.is_completed and m.away_team_id is not None and not m.is_tie:
+                reg_by_week[m.week].append(m)
+        hl_amt = float(season.weekly_high_score_loss_payout or 10.0)
+        for wk, wk_matches in sorted(reg_by_week.items()):
+            loser_scores: list[tuple[int, float]] = []
+            for m in wk_matches:
+                h_pts = round(float(m.home_score or 0.0), 2)
+                a_pts = round(float(m.away_score or 0.0), 2)
+                if h_pts < a_pts:
+                    loser_scores.append((m.home_team_id, h_pts))
+                elif a_pts < h_pts and m.away_team_id is not None:
+                    loser_scores.append((m.away_team_id, a_pts))
+            if not loser_scores:
+                continue
+            top_loser = max(s for _, s in loser_scores)
+            if top_loser <= 0.0:
+                continue
+            winners = [tid for tid, s in loser_scores if s == top_loser]
+            for tid in winners:
+                m_info = week_match_scores.get((wk, tid))
+                opp_name = m_info[1] if m_info is not None else None
+                opp_pts = m_info[2] if m_info is not None else None
+                loss_margin = (
+                    round(max(0.0, opp_pts - top_loser), 2)
+                    if opp_pts is not None
+                    else None
+                )
+                receipts_by_team[tid].append(
+                    {
+                        "week": wk,
+                        "points": top_loser,
+                        "opponent_team_name": opp_name,
+                        "opponent_points": opp_pts,
+                        "loss_margin": loss_margin,
+                        "amount": round(hl_amt / len(winners), 2),
+                    }
+                )
+
+    if not any(receipts_by_team.values()):
+        return None
+
+    ranked_rows: list[dict[str, Any]] = []
+    for team in teams:
+        mgr = mgr_map.get(team.manager_id)
+        recs = sorted(receipts_by_team.get(team.id, []), key=lambda r: r["week"])
+        cnt = len(recs)
+        total_cash = round(sum(r["amount"] for r in recs), 2)
+        total_pts = round(sum(r["points"] for r in recs), 2)
+        avg_pts = round(total_pts / cnt, 2) if cnt > 0 else 0.0
+        best_rec = max(recs, key=lambda r: (r["points"], -r["week"])) if recs else None
+        hi_wk = best_rec["week"] if best_rec else 0
+        hi_pts = best_rec["points"] if best_rec else 0.0
+
+        ranked_rows.append(
+            {
+                "manager_id": team.manager_id,
+                "manager_name": mgr.display_name if mgr else team.team_name,
+                "team_id": team.id,
+                "team_name": team.team_name,
+                "logo_url": _team_logo(team, mgr_map),
+                "high_loss_count": cnt,
+                "total_cash_won": total_cash,
+                "avg_loss_points": avg_pts,
+                "highest_loss_week": hi_wk,
+                "highest_loss_points": hi_pts,
+                "wins": int(team.wins or 0),
+                "losses": int(team.losses or 0),
+                "ties": int(team.ties or 0),
+                "final_standing": team.final_standing,
+                "receipts": recs,
+                "_total_pts": total_pts,
+            }
+        )
+
+    ranked_rows.sort(
+        key=lambda r: (
+            -r["high_loss_count"],
+            -r["_total_pts"],
+            -r["highest_loss_points"],
+            r["team_id"],
+        )
+    )
+
+    leaderboard: list[dict[str, Any]] = []
+    for idx, row in enumerate(ranked_rows, start=1):
+        entry = {k: v for k, v in row.items() if k != "_total_pts"}
+        entry["rank"] = idx
+        leaderboard.append(entry)
+
+    winner = {k: v for k, v in leaderboard[0].items() if k != "rank"}
+    winner["leaderboard"] = leaderboard
+    return winner
+
+
+def _compute_season_luck_accolades(
+    teams: list[Team],
+    team_map: dict[int, Team],
+    mgr_map: dict[int, Manager],
+    matchups: list[Matchup],
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Compute Regular-Season Luckiest Team and Unluckiest Team via Actual vs. Weekly Median Record.
+
+    Follows the exact `db/AGENTS.md` §4.2 weekly median rule across completed non-bye
+    `REGULAR` matchups:
+      - `score > weekly_median` -> Median WIN
+      - `score < weekly_median` -> Median LOSS
+      - `score == weekly_median` -> Median TIE
+    Returns `(luckiest_team, unluckiest_team)` both carrying the shared `#1 Luckiest -> #N Unluckiest`
+    `leaderboard`.
+    """
+    if not teams:
+        return None, None
+
+    reg_by_week: dict[int, list[Matchup]] = defaultdict(list)
+    for m in matchups:
+        if m.matchup_type == "REGULAR" and m.is_completed and m.away_team_id is not None:
+            reg_by_week[m.week].append(m)
+
+    if not reg_by_week:
+        return None, None
+
+    # Accumulate per-team regular season actual vs median records and weekly logs
+    team_stats: dict[int, dict[str, Any]] = {
+        t.id: {
+            "actual_wins": 0,
+            "actual_losses": 0,
+            "actual_ties": 0,
+            "median_wins": 0,
+            "median_losses": 0,
+            "median_ties": 0,
+            "lucky_wins": 0,
+            "unlucky_losses": 0,
+            "weekly_breakdown": [],
+        }
+        for t in teams
+    }
+
+    for wk, wk_matches in sorted(reg_by_week.items()):
+        wk_scores_by_tid: dict[int, float] = {}
+        side_records: list[tuple[int, int, float, float, str]] = []
+        for m in wk_matches:
+            if m.away_team_id is None:
+                continue
+            h_pts = round(float(m.home_score or 0.0), 2)
+            a_pts = round(float(m.away_score or 0.0), 2)
+            wk_scores_by_tid[m.home_team_id] = h_pts
+            wk_scores_by_tid[m.away_team_id] = a_pts
+
+            if m.is_tie:
+                h_res, a_res = "TIE", "TIE"
+            elif m.winner_team_id == m.home_team_id:
+                h_res, a_res = "WIN", "LOSS"
+            elif m.winner_team_id == m.away_team_id:
+                h_res, a_res = "LOSS", "WIN"
+            else:
+                h_res = "WIN" if h_pts > a_pts else ("LOSS" if h_pts < a_pts else "TIE")
+                a_res = "WIN" if a_pts > h_pts else ("LOSS" if a_pts < h_pts else "TIE")
+
+            side_records.append((m.home_team_id, m.away_team_id, h_pts, a_pts, h_res))
+            side_records.append((m.away_team_id, m.home_team_id, a_pts, h_pts, a_res))
+
+        if not wk_scores_by_tid:
+            continue
+
+        med = round(float(statistics.median(wk_scores_by_tid.values())), 2)
+        seen_tids: set[int] = set()
+        for tid, opp_tid, score, opp_score, actual_res in side_records:
+            if tid not in team_stats or tid in seen_tids:
+                continue
+            seen_tids.add(tid)
+            st = team_stats[tid]
+
+            if actual_res == "WIN":
+                st["actual_wins"] += 1
+            elif actual_res == "LOSS":
+                st["actual_losses"] += 1
+            else:
+                st["actual_ties"] += 1
+
+            if score > med:
+                med_res = "WIN"
+                st["median_wins"] += 1
+            elif score < med:
+                med_res = "LOSS"
+                st["median_losses"] += 1
+            else:
+                med_res = "TIE"
+                st["median_ties"] += 1
+
+            is_lucky = actual_res == "WIN" and score < med
+            is_unlucky = actual_res == "LOSS" and score > med
+            if is_lucky:
+                st["lucky_wins"] += 1
+            if is_unlucky:
+                st["unlucky_losses"] += 1
+
+            opp_team = team_map.get(opp_tid)
+            st["weekly_breakdown"].append(
+                {
+                    "week": wk,
+                    "score": score,
+                    "median_score": med,
+                    "opponent_team_name": opp_team.team_name if opp_team else None,
+                    "opponent_score": opp_score,
+                    "actual_result": actual_res,
+                    "median_result": med_res,
+                    "is_lucky_win": is_lucky,
+                    "is_unlucky_loss": is_unlucky,
+                }
+            )
+
+    ranked_rows: list[dict[str, Any]] = []
+    for team in teams:
+        st = team_stats[team.id]
+        games = st["actual_wins"] + st["actual_losses"] + st["actual_ties"]
+        if games == 0:
+            continue
+        mgr = mgr_map.get(team.manager_id)
+        actual_equiv = st["actual_wins"] + (0.5 * st["actual_ties"])
+        median_equiv = st["median_wins"] + (0.5 * st["median_ties"])
+        actual_pct = round(actual_equiv / games, 4)
+        median_pct = round(median_equiv / games, 4)
+        luck_wins_delta = round(actual_equiv - median_equiv, 1)
+        luck_pct_delta = round(actual_pct - median_pct, 4)
+        pf = round(float(team.points_for or 0.0), 2)
+
+        ranked_rows.append(
+            {
+                "manager_id": team.manager_id,
+                "manager_name": mgr.display_name if mgr else team.team_name,
+                "team_id": team.id,
+                "team_name": team.team_name,
+                "logo_url": _team_logo(team, mgr_map),
+                "actual_wins": st["actual_wins"],
+                "actual_losses": st["actual_losses"],
+                "actual_ties": st["actual_ties"],
+                "median_wins": st["median_wins"],
+                "median_losses": st["median_losses"],
+                "median_ties": st["median_ties"],
+                "actual_win_pct": actual_pct,
+                "median_win_pct": median_pct,
+                "luck_wins_delta": luck_wins_delta,
+                "luck_pct_delta": luck_pct_delta,
+                "lucky_wins": st["lucky_wins"],
+                "unlucky_losses": st["unlucky_losses"],
+                "points_for": pf,
+                "final_standing": team.final_standing,
+                "weekly_breakdown": st["weekly_breakdown"],
+            }
+        )
+
+    if not ranked_rows:
+        return None, None
+
+    # Rank #1 (Luckiest) -> #N (Unluckiest)
+    ranked_rows.sort(
+        key=lambda r: (
+            -r["luck_wins_delta"],
+            -r["luck_pct_delta"],
+            r["points_for"],
+            r["team_id"],
+        )
+    )
+
+    leaderboard: list[dict[str, Any]] = []
+    for idx, row in enumerate(ranked_rows, start=1):
+        entry = dict(row)
+        entry["rank"] = idx
+        leaderboard.append(entry)
+
+    luckiest = {k: v for k, v in leaderboard[0].items() if k != "rank"}
+    luckiest["leaderboard"] = leaderboard
+
+    if len(leaderboard) < 2:
+        return luckiest, None
+
+    unluckiest = {k: v for k, v in leaderboard[-1].items() if k != "rank"}
+    unluckiest["leaderboard"] = leaderboard
+    return luckiest, unluckiest
+
+
 def _compute_biggest_upset(
     team_map: dict[int, Team],
     mgr_map: dict[int, Manager],
@@ -2857,6 +3214,13 @@ def compute_season_accolades(
                 playoff_team_weeks.add((wk, m.home_team_id))
                 playoff_team_weeks.add((wk, m.away_team_id))
 
+    luckiest_team, unluckiest_team = _compute_season_luck_accolades(
+        teams=teams,
+        team_map=team_map,
+        mgr_map=mgr_map,
+        matchups=matchups,
+    )
+
     return {
         "season_year": season_year,
         "is_in_progress": bool(season.is_active and not season.is_completed),
@@ -2989,4 +3353,14 @@ def compute_season_accolades(
             matchups=matchups,
             lineups_by_week_team=lineups_by_week_team,
         ),
+        "best_loser": _compute_best_loser(
+            season=season,
+            teams=teams,
+            team_map=team_map,
+            mgr_map=mgr_map,
+            matchups=matchups,
+            earnings=earnings,
+        ),
+        "luckiest_team": luckiest_team,
+        "unluckiest_team": unluckiest_team,
     }

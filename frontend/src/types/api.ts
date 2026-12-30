@@ -862,6 +862,113 @@ export interface TacoAwardAccolade {
   leaderboard: TacoLeaderboardEntry[];
 }
 
+export interface BestLoserReceipt {
+  week: number;
+  points: number;
+  opponent_team_name: string | null;
+  opponent_points: number | null;
+  loss_margin: number | null;
+  amount: number;
+}
+
+export interface BestLoserLeaderboardEntry {
+  rank: number;
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  high_loss_count: number;
+  total_cash_won: number;
+  avg_loss_points: number;
+  highest_loss_week: number;
+  highest_loss_points: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  receipts: BestLoserReceipt[];
+}
+
+export interface BestLoserAccolade {
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  high_loss_count: number;
+  total_cash_won: number;
+  avg_loss_points: number;
+  highest_loss_week: number;
+  highest_loss_points: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  receipts: BestLoserReceipt[];
+  leaderboard: BestLoserLeaderboardEntry[];
+}
+
+export interface TeamLuckWeekEntry {
+  week: number;
+  score: number;
+  median_score: number;
+  opponent_team_name: string | null;
+  opponent_score: number | null;
+  actual_result: "WIN" | "LOSS" | "TIE";
+  median_result: "WIN" | "LOSS" | "TIE";
+  is_lucky_win: boolean;
+  is_unlucky_loss: boolean;
+}
+
+export interface TeamLuckEntry {
+  rank: number;
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  actual_wins: number;
+  actual_losses: number;
+  actual_ties: number;
+  median_wins: number;
+  median_losses: number;
+  median_ties: number;
+  actual_win_pct: number;
+  median_win_pct: number;
+  luck_wins_delta: number;
+  luck_pct_delta: number;
+  lucky_wins: number;
+  unlucky_losses: number;
+  points_for: number;
+  final_standing: number | null;
+  weekly_breakdown: TeamLuckWeekEntry[];
+}
+
+export interface SeasonLuckAccolade {
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  actual_wins: number;
+  actual_losses: number;
+  actual_ties: number;
+  median_wins: number;
+  median_losses: number;
+  median_ties: number;
+  actual_win_pct: number;
+  median_win_pct: number;
+  luck_wins_delta: number;
+  luck_pct_delta: number;
+  lucky_wins: number;
+  unlucky_losses: number;
+  points_for: number;
+  final_standing: number | null;
+  weekly_breakdown: TeamLuckWeekEntry[];
+  leaderboard: TeamLuckEntry[];
+}
+
 export interface SeasonAccolades {
   season_year: number;
   is_in_progress: boolean;
@@ -879,6 +986,9 @@ export interface SeasonAccolades {
   biggest_upset: BiggestUpsetAccolade | null;
   avatar_last_airbender: AvatarVanishAccolade | null;
   taco_award: TacoAwardAccolade | null;
+  best_loser: BestLoserAccolade | null;
+  luckiest_team: SeasonLuckAccolade | null;
+  unluckiest_team: SeasonLuckAccolade | null;
 }
 
 export interface ChampionshipPendingTeam {

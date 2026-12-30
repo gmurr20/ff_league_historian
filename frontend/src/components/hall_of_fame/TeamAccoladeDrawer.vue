@@ -5,17 +5,21 @@ import type {
   MostPointsForAccolade,
   LeastActiveManagerAccolade,
   ManagerActivityEntry,
+  BestLoserAccolade,
+  BestLoserLeaderboardEntry,
 } from '@/types/api';
 import SwipeDrawer from '@/components/ui/SwipeDrawer.vue';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
+import { ArrowLeft, ChevronRight } from 'lucide-vue-next';
 
 const props = defineProps<{
   modelValue: boolean;
-  mode: 'bounties' | 'points' | 'activity';
+  mode: 'bounties' | 'points' | 'activity' | 'best_loser';
   bounties: MostBountiesAccolade | null;
   pointsFor: MostPointsForAccolade | null;
   leastActive: LeastActiveManagerAccolade | null;
+  bestLoser?: BestLoserAccolade | null;
   seasonYear?: number | null;
 }>();
 
@@ -24,13 +28,51 @@ const emit = defineEmits<{
 }>();
 
 const activityOrder = ref<'least' | 'most'>('least');
+const bestLoserTab = ref<'league' | 'receipts'>('receipts');
+const selectedBestLoser = ref<BestLoserLeaderboardEntry | null>(null);
 
 watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) activityOrder.value = 'least';
+  () => [props.modelValue, props.bestLoser, props.mode] as const,
+  ([open, bl]) => {
+    if (open) {
+      activityOrder.value = 'least';
+      bestLoserTab.value = 'receipts';
+      selectedBestLoser.value = bl
+        ? (bl.leaderboard?.find((e) => e.team_id === bl.team_id) ?? bl.leaderboard?.[0] ?? null)
+        : null;
+    }
   }
 );
+
+const activeBestLoserEntry = computed<BestLoserLeaderboardEntry | null>(() => {
+  if (selectedBestLoser.value) return selectedBestLoser.value;
+  const bl = props.bestLoser;
+  if (!bl) return null;
+  return {
+    rank: 1,
+    manager_id: bl.manager_id,
+    manager_name: bl.manager_name,
+    team_id: bl.team_id,
+    team_name: bl.team_name,
+    logo_url: bl.logo_url,
+    high_loss_count: bl.high_loss_count,
+    total_cash_won: bl.total_cash_won,
+    avg_loss_points: bl.avg_loss_points,
+    highest_loss_week: bl.highest_loss_week,
+    highest_loss_points: bl.highest_loss_points,
+    wins: bl.wins,
+    losses: bl.losses,
+    ties: bl.ties,
+    final_standing: bl.final_standing,
+    receipts: bl.receipts,
+  };
+});
+
+function openBestLoserReceipts(row: BestLoserLeaderboardEntry): void {
+  if (row.high_loss_count <= 0) return;
+  selectedBestLoser.value = row;
+  bestLoserTab.value = 'receipts';
+}
 
 const maxWeeklyScore = computed(() => {
   const scores = props.pointsFor?.weekly_scores ?? [];
@@ -120,6 +162,26 @@ function formatRecord(w: number, l: number, t: number): string {
           <h2 class="text-base font-black text-white tracking-tight mt-0.5 truncate">
             Manager Activity Rankings
           </h2>
+        </div>
+      </div>
+
+      <!-- Best Loser Header -->
+      <div v-else-if="mode === 'best_loser' && bestLoser && activeBestLoserEntry" class="flex items-center gap-2.5 min-w-0">
+        <AccoladeEmblem kind="best_loser" size="md" />
+        <div class="min-w-0">
+          <div class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-slate-300">
+            BEST LOSER · {{ seasonYear }}
+          </div>
+          <h2 class="text-base font-black text-white tracking-tight mt-0.5 truncate">
+            {{ bestLoserTab === 'league' ? 'High-Score Loss Standings' : activeBestLoserEntry.team_name }}
+          </h2>
+          <p class="text-xs text-slate-400 truncate">
+            {{
+              bestLoserTab === 'league'
+                ? 'Most weekly high-score losses'
+                : `${activeBestLoserEntry.manager_name} · ${activeBestLoserEntry.high_loss_count} high ${activeBestLoserEntry.high_loss_count === 1 ? 'loss' : 'losses'}`
+            }}
+          </p>
         </div>
       </div>
     </template>
@@ -378,6 +440,169 @@ function formatRecord(w: number, l: number, t: number): string {
         </div>
         <p v-else class="text-xs text-slate-500 text-center py-6">No league activity rankings recorded.</p>
       </section>
+    </div>
+
+    <!-- MODE 4: BEST LOSER (MOST WEEKLY HIGH-SCORE LOSSES) -->
+    <div v-else-if="mode === 'best_loser' && bestLoser && activeBestLoserEntry" class="space-y-4 pb-8">
+      <!-- Top Tabs: League | Receipts (44px) -->
+      <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
+        <button
+          type="button"
+          class="min-h-[44px] rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer"
+          :class="bestLoserTab === 'league' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'"
+          @click="bestLoserTab = 'league'"
+        >
+          League ({{ bestLoser.leaderboard?.length || 12 }})
+        </button>
+        <button
+          type="button"
+          class="min-h-[44px] rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer"
+          :class="bestLoserTab === 'receipts' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'"
+          @click="bestLoserTab = 'receipts'"
+        >
+          Receipts ({{ activeBestLoserEntry.high_loss_count }})
+        </button>
+      </div>
+
+      <!-- TAB A: LEAGUE BEST LOSER STANDINGS -->
+      <template v-if="bestLoserTab === 'league'">
+        <section class="rounded-xl border border-slate-800 bg-[#0c111d] overflow-hidden">
+          <div class="px-3 sm:px-3.5 py-2 bg-slate-900/80 border-b border-slate-800 grid grid-cols-[20px_1fr_64px_54px] sm:grid-cols-[28px_1fr_76px_70px_68px] gap-2 text-[9.5px] font-mono uppercase text-slate-500">
+            <span>#</span>
+            <span>Franchise</span>
+            <span class="hidden sm:block text-right">Avg Loss</span>
+            <span class="text-right">Cash</span>
+            <span class="text-right">Losses</span>
+          </div>
+
+          <div class="divide-y divide-slate-800/60">
+            <button
+              v-for="row in bestLoser.leaderboard"
+              :key="`bl-${row.team_id}`"
+              type="button"
+              class="w-full text-left px-3 sm:px-3.5 py-2.5 grid grid-cols-[20px_1fr_64px_54px] sm:grid-cols-[28px_1fr_76px_70px_68px] items-center gap-2 text-xs font-mono tabular-nums transition-colors"
+              :class="[
+                row.rank === 1 ? 'bg-slate-900/50' : '',
+                row.high_loss_count > 0 ? 'hover:bg-slate-900/70 cursor-pointer' : 'opacity-65 cursor-default',
+              ]"
+              @click="openBestLoserReceipts(row)"
+            >
+              <span class="font-bold" :class="row.rank === 1 ? 'text-sky-300' : 'text-slate-500'">
+                {{ row.rank }}
+              </span>
+
+              <div class="flex items-center gap-2 min-w-0">
+                <TeamAvatar
+                  :src="row.logo_url"
+                  :name="row.team_name"
+                  size="xs"
+                  rounded="lg"
+                  class="hidden sm:flex shrink-0"
+                />
+                <div class="min-w-0 flex-1">
+                  <div class="font-sans text-xs sm:text-sm font-bold text-white truncate flex items-center gap-1">
+                    <span class="truncate">{{ row.team_name }}</span>
+                    <ChevronRight v-if="row.high_loss_count > 0" class="w-3 h-3 text-slate-600 shrink-0" />
+                  </div>
+                  <div class="text-[10.5px] text-slate-400 truncate mt-0.5">
+                    <span class="font-sans">{{ row.manager_name }}</span>
+                    <span class="text-slate-500"> · {{ formatRecord(row.wins, row.losses, row.ties) }}</span>
+                    <span v-if="row.avg_loss_points > 0" class="sm:hidden text-slate-500"> · {{ row.avg_loss_points.toFixed(1) }} avg</span>
+                  </div>
+                </div>
+              </div>
+
+              <span class="hidden sm:block text-right text-xs text-slate-300 whitespace-nowrap">
+                {{ row.avg_loss_points > 0 ? row.avg_loss_points.toFixed(1) : '—' }}
+              </span>
+
+              <span class="text-right text-xs font-bold whitespace-nowrap" :class="row.total_cash_won > 0 ? 'text-emerald-400' : 'text-slate-600'">
+                {{ row.total_cash_won > 0 ? `+$${row.total_cash_won.toFixed(0)}` : '—' }}
+              </span>
+
+              <div class="text-right leading-tight whitespace-nowrap">
+                <div class="text-sm font-black" :class="row.high_loss_count > 0 ? 'text-sky-300' : 'text-slate-600'">
+                  {{ row.high_loss_count }}
+                </div>
+              </div>
+            </button>
+          </div>
+        </section>
+      </template>
+
+      <!-- TAB B: BRUTAL LOSS RECEIPTS -->
+      <template v-else>
+        <button
+          type="button"
+          class="min-h-[44px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono font-bold text-slate-300 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          @click="bestLoserTab = 'league'"
+        >
+          <ArrowLeft class="w-3.5 h-3.5" />
+          <span>All {{ bestLoser.leaderboard?.length || 12 }} Managers</span>
+        </button>
+
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums">
+          <div class="rounded-xl bg-[#0c111d] border border-slate-800 p-3">
+            <div class="text-[9.5px] font-sans uppercase font-semibold text-slate-500">High Losses</div>
+            <div class="text-xl font-black text-sky-300 mt-0.5">{{ activeBestLoserEntry.high_loss_count }}</div>
+          </div>
+          <div class="rounded-xl bg-[#0c111d] border border-slate-800 p-3">
+            <div class="text-[9.5px] font-sans uppercase font-semibold text-slate-500">Cash Won</div>
+            <div class="text-xl font-black text-emerald-400 mt-0.5">+${{ activeBestLoserEntry.total_cash_won.toFixed(0) }}</div>
+          </div>
+          <div class="rounded-xl bg-[#0c111d] border border-slate-800 p-3">
+            <div class="text-[9.5px] font-sans uppercase font-semibold text-slate-500">Avg Loss Pts</div>
+            <div class="text-xl font-black text-white mt-0.5">{{ activeBestLoserEntry.avg_loss_points.toFixed(1) }}</div>
+          </div>
+          <div class="rounded-xl bg-[#0c111d] border border-slate-800 p-3">
+            <div class="text-[9.5px] font-sans uppercase font-semibold text-slate-500">Peak Loss</div>
+            <div class="text-xl font-black text-amber-300 mt-0.5">{{ activeBestLoserEntry.highest_loss_points.toFixed(1) }}</div>
+            <div v-if="activeBestLoserEntry.highest_loss_week > 0" class="text-[10px] text-slate-500">
+              Week {{ activeBestLoserEntry.highest_loss_week }}
+            </div>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-slate-800 bg-[#0c111d] overflow-hidden">
+          <div class="px-3 py-2 bg-slate-900/80 border-b border-slate-800 grid grid-cols-[32px_1fr_76px_46px] gap-2 text-[9.5px] font-mono uppercase text-slate-500">
+            <span>Wk</span>
+            <span>Opponent</span>
+            <span class="text-right">Score</span>
+            <span class="text-right">Cash</span>
+          </div>
+
+          <div v-if="activeBestLoserEntry.receipts.length > 0" class="divide-y divide-slate-800/60">
+            <div
+              v-for="r in activeBestLoserEntry.receipts"
+              :key="`bl-r-${r.week}`"
+              class="px-3 py-2.5 grid grid-cols-[32px_1fr_76px_46px] items-center gap-2 text-xs font-mono tabular-nums"
+            >
+              <span class="font-bold text-slate-200">W{{ r.week }}</span>
+
+              <div class="min-w-0">
+                <div class="font-sans text-slate-200 truncate">
+                  {{ r.opponent_team_name ? `vs ${r.opponent_team_name}` : 'Weekly High Loss' }}
+                </div>
+                <div v-if="r.loss_margin != null" class="text-[10px] text-rose-400">
+                  Lost by {{ r.loss_margin.toFixed(1) }}
+                </div>
+              </div>
+
+              <div class="text-right leading-tight whitespace-nowrap">
+                <div class="font-bold text-white">{{ r.points.toFixed(1) }}</div>
+                <div v-if="r.opponent_points != null" class="text-[10px] text-slate-500">
+                  Opp {{ r.opponent_points.toFixed(1) }}
+                </div>
+              </div>
+
+              <span class="text-right font-black whitespace-nowrap" :class="r.amount > 0 ? 'text-emerald-400' : 'text-slate-500'">
+                {{ r.amount > 0 ? `+$${r.amount.toFixed(0)}` : '—' }}
+              </span>
+            </div>
+          </div>
+          <p v-else class="text-xs text-slate-500 text-center py-6">No high-score loss receipts recorded.</p>
+        </section>
+      </template>
     </div>
   </SwipeDrawer>
 </template>

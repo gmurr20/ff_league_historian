@@ -497,6 +497,18 @@ def test_all_trophy_room_accolades_and_drilldowns() -> None:
     assert avatar["leaderboard"][0]["rank"] == 1
     assert avatar["leaderboard"][1]["points_shortfall"] == 8.0
 
+    # 11. Best Loser -> Bravo Bombers (Wk 3 WEEKLY_HIGH_SCORE_LOSS, 142.8 pts, $10)
+    best_loser = acc["best_loser"]
+    assert best_loser is not None
+    assert best_loser["team_name"] == "Bravo Bombers"
+    assert best_loser["high_loss_count"] == 1
+    assert best_loser["total_cash_won"] == 10.0
+    assert best_loser["highest_loss_week"] == 3
+    assert best_loser["highest_loss_points"] == 142.8
+    assert len(best_loser["leaderboard"]) == 4
+    assert best_loser["leaderboard"][0]["rank"] == 1
+    assert best_loser["leaderboard"][0]["team_name"] == "Bravo Bombers"
+
 
 def test_championship_week_gate_and_all_time_rafters() -> None:
     """Verifies active mid-season year is hidden, Championship Week goes live, and ?season=all returns Rafters only."""
@@ -1293,3 +1305,97 @@ def test_corrupt_weekly_lineups_mismatch_excluded_from_worst_week_and_taco() -> 
         session, season, stale_history_payload, {1: t1, 2: t2}, weeks=[9]
     )
     assert written == []
+
+
+def test_best_loser_and_regular_season_luckiest_unluckiest_teams() -> None:
+    """Verifies Best Loser (high-loss ledger + tie-breaks + receipts) and Regular-Season
+    Luckiest / Unluckiest Team (Actual vs Weekly Median, excluding playoffs).
+    """
+    session, _ = _make_session()
+    season = Season(
+        season_year=2025, league_id="999", league_name="Luck & Loser League",
+        is_active=False, is_completed=True, regular_season_weeks=3,
+        current_week=4, playoff_team_count=2, faab_budget=100,
+    )
+    session.add(season)
+    session.add_all([
+        Manager(id=i, espn_member_id=f"{{M{i}}}", display_name=f"Mgr {i}", is_active=True)
+        for i in range(1, 5)
+    ])
+    session.add_all([
+        Team(id=1, season_year=2025, espn_team_id=1, team_name="Lucky Clovers", manager_id=1, wins=3, losses=0, points_for=Decimal("305.00"), final_standing=1),
+        Team(id=2, season_year=2025, espn_team_id=2, team_name="Cursed Clouds", manager_id=2, wins=0, losses=3, points_for=Decimal("385.00"), final_standing=4),
+        Team(id=3, season_year=2025, espn_team_id=3, team_name="Steady Eddie", manager_id=3, wins=2, losses=1, points_for=Decimal("360.00"), final_standing=2),
+        Team(id=4, season_year=2025, espn_team_id=4, team_name="Mid Pack", manager_id=4, wins=1, losses=2, points_for=Decimal("320.00"), final_standing=3),
+    ])
+    session.flush()
+
+    # Regular Season Weeks 1-3:
+    # Wk 1 scores: T1=95 (beats T4=80), T3=140 (beats T2=130) -> median = (95+130)/2 = 112.5
+    #   T1: WIN actual, LOSS median (LUCKY WIN!) | T2: LOSS actual, WIN median (UNLUCKY LOSS!)
+    # Wk 2 scores: T1=100 (beats T4=90), T3=135 (beats T2=125) -> median = (100+125)/2 = 112.5
+    #   T1: WIN actual, LOSS median (LUCKY WIN!) | T2: LOSS actual, WIN median (UNLUCKY LOSS!)
+    # Wk 3 scores: T1=110 (beats T3=85), T4=150 (beats T2=130) -> median = (110+130)/2 = 120.0
+    #   T1: WIN actual, LOSS median (LUCKY WIN!) | T2: LOSS actual, WIN median (UNLUCKY LOSS!)
+    # Plus Wk 4 Playoff WINNERS_BRACKET (MUST be excluded from regular-season luck!)
+    session.add_all([
+        Matchup(season_year=2025, week=1, espn_matchup_id=1, matchup_type="REGULAR", home_team_id=1, away_team_id=4, home_score=Decimal("95"), away_score=Decimal("80"), winner_team_id=1, is_completed=True),
+        Matchup(season_year=2025, week=1, espn_matchup_id=2, matchup_type="REGULAR", home_team_id=3, away_team_id=2, home_score=Decimal("140"), away_score=Decimal("130"), winner_team_id=3, is_completed=True),
+        Matchup(season_year=2025, week=2, espn_matchup_id=3, matchup_type="REGULAR", home_team_id=1, away_team_id=4, home_score=Decimal("100"), away_score=Decimal("90"), winner_team_id=1, is_completed=True),
+        Matchup(season_year=2025, week=2, espn_matchup_id=4, matchup_type="REGULAR", home_team_id=3, away_team_id=2, home_score=Decimal("135"), away_score=Decimal("125"), winner_team_id=3, is_completed=True),
+        Matchup(season_year=2025, week=3, espn_matchup_id=5, matchup_type="REGULAR", home_team_id=1, away_team_id=3, home_score=Decimal("110"), away_score=Decimal("85"), winner_team_id=1, is_completed=True),
+        Matchup(season_year=2025, week=3, espn_matchup_id=6, matchup_type="REGULAR", home_team_id=4, away_team_id=2, home_score=Decimal("150"), away_score=Decimal("130"), winner_team_id=4, is_completed=True),
+        Matchup(season_year=2025, week=4, espn_matchup_id=7, matchup_type="WINNERS_BRACKET", home_team_id=1, away_team_id=3, home_score=Decimal("60"), away_score=Decimal("160"), winner_team_id=3, is_completed=True),
+    ])
+
+    # Earnings ledger: Cursed Clouds (T2) wins 2 WEEKLY_HIGH_SCORE_LOSS bounties; Steady Eddie wins 1
+    session.add_all([
+        EarningsLedger(manager_id=2, team_id=2, season_year=2025, week=1, entry_type="WEEKLY_HIGH_SCORE_LOSS", amount=Decimal("10.00"), description="Wk 1 High Loss (130.0 pts)"),
+        EarningsLedger(manager_id=2, team_id=2, season_year=2025, week=2, entry_type="WEEKLY_HIGH_SCORE_LOSS", amount=Decimal("10.00"), description="Wk 2 High Loss (125.0 pts)"),
+        EarningsLedger(manager_id=3, team_id=3, season_year=2025, week=3, entry_type="WEEKLY_HIGH_SCORE_LOSS", amount=Decimal("10.00"), description="Wk 3 High Loss (85.0 pts)"),
+    ])
+    session.commit()
+
+    acc = compute_season_accolades(session, 2025)
+    assert acc is not None
+
+    # Best Loser -> Cursed Clouds (2 high losses, $20 cash, avg 127.5 pts, highest Wk 1 = 130.0)
+    bl = acc["best_loser"]
+    assert bl is not None
+    assert bl["team_name"] == "Cursed Clouds"
+    assert bl["high_loss_count"] == 2
+    assert bl["total_cash_won"] == 20.0
+    assert bl["avg_loss_points"] == 127.5
+    assert bl["highest_loss_week"] == 1
+    assert bl["highest_loss_points"] == 130.0
+    assert len(bl["receipts"]) == 2
+    assert bl["receipts"][0]["opponent_team_name"] == "Steady Eddie"
+    assert bl["receipts"][0]["opponent_points"] == 140.0
+    assert bl["receipts"][0]["loss_margin"] == 10.0
+    assert [e["team_name"] for e in bl["leaderboard"][:2]] == ["Cursed Clouds", "Steady Eddie"]
+    assert len(bl["leaderboard"]) == 4
+
+    # Luckiest Team -> Lucky Clovers (3-0 actual vs 0-3 median -> +3.0 wins, 3 lucky wins, excludes Wk 4 playoff!)
+    lucky = acc["luckiest_team"]
+    assert lucky is not None
+    assert lucky["team_name"] == "Lucky Clovers"
+    assert lucky["actual_wins"] == 3 and lucky["actual_losses"] == 0
+    assert lucky["median_wins"] == 0 and lucky["median_losses"] == 3
+    assert lucky["luck_wins_delta"] == 3.0
+    assert lucky["lucky_wins"] == 3
+    assert lucky["unlucky_losses"] == 0
+    assert len(lucky["weekly_breakdown"]) == 3  # Playoff Wk 4 excluded!
+    assert all(w["is_lucky_win"] for w in lucky["weekly_breakdown"])
+
+    # Unluckiest Team -> Cursed Clouds (0-3 actual vs 3-0 median -> -3.0 wins, 3 unlucky losses)
+    unlucky = acc["unluckiest_team"]
+    assert unlucky is not None
+    assert unlucky["team_name"] == "Cursed Clouds"
+    assert unlucky["actual_wins"] == 0 and unlucky["actual_losses"] == 3
+    assert unlucky["median_wins"] == 3 and unlucky["median_losses"] == 0
+    assert unlucky["luck_wins_delta"] == -3.0
+    assert unlucky["unlucky_losses"] == 3
+    assert all(w["is_unlucky_loss"] for w in unlucky["weekly_breakdown"])
+    assert unlucky["leaderboard"][0]["team_name"] == "Lucky Clovers"
+    assert unlucky["leaderboard"][-1]["team_name"] == "Cursed Clouds"
+    assert len(unlucky["leaderboard"]) == 4

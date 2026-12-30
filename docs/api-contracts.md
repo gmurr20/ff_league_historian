@@ -867,6 +867,113 @@ export interface TacoAwardAccolade {
   leaderboard: TacoLeaderboardEntry[]; // All teams in the season, ranked #1 (Biggest Taco) to #N
 }
 
+export interface BestLoserReceipt {
+  week: number;
+  points: number;
+  opponent_team_name: string | null;
+  opponent_points: number | null;
+  loss_margin: number | null;
+  amount: number;
+}
+
+export interface BestLoserLeaderboardEntry {
+  rank: number; // 1 = Best Loser (most WEEKLY_HIGH_SCORE_LOSS), N = fewest
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  high_loss_count: number;
+  total_cash_won: number;
+  avg_loss_points: number;
+  highest_loss_week: number;
+  highest_loss_points: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  receipts: BestLoserReceipt[];
+}
+
+export interface BestLoserAccolade {
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  high_loss_count: number;
+  total_cash_won: number;
+  avg_loss_points: number;
+  highest_loss_week: number;
+  highest_loss_points: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  final_standing: number | null;
+  receipts: BestLoserReceipt[];
+  leaderboard: BestLoserLeaderboardEntry[];
+}
+
+export interface TeamLuckWeekEntry {
+  week: number;
+  score: number;
+  median_score: number;
+  opponent_team_name: string | null;
+  opponent_score: number | null;
+  actual_result: "WIN" | "LOSS" | "TIE";
+  median_result: "WIN" | "LOSS" | "TIE";
+  is_lucky_win: boolean; // Won actual matchup while scoring < weekly median
+  is_unlucky_loss: boolean; // Lost actual matchup while scoring > weekly median
+}
+
+export interface TeamLuckEntry {
+  rank: number; // 1 = Luckiest, N = Unluckiest
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  actual_wins: number;
+  actual_losses: number;
+  actual_ties: number;
+  median_wins: number;
+  median_losses: number;
+  median_ties: number;
+  actual_win_pct: number;
+  median_win_pct: number;
+  luck_wins_delta: number; // actual_equiv_wins - median_equiv_wins
+  luck_pct_delta: number; // actual_win_pct - median_win_pct
+  lucky_wins: number;
+  unlucky_losses: number;
+  points_for: number;
+  final_standing: number | null;
+  weekly_breakdown: TeamLuckWeekEntry[];
+}
+
+export interface SeasonLuckAccolade {
+  manager_id: number;
+  manager_name: string;
+  team_id: number;
+  team_name: string;
+  logo_url: string | null;
+  actual_wins: number;
+  actual_losses: number;
+  actual_ties: number;
+  median_wins: number;
+  median_losses: number;
+  median_ties: number;
+  actual_win_pct: number;
+  median_win_pct: number;
+  luck_wins_delta: number;
+  luck_pct_delta: number;
+  lucky_wins: number;
+  unlucky_losses: number;
+  points_for: number;
+  final_standing: number | null;
+  weekly_breakdown: TeamLuckWeekEntry[];
+  leaderboard: TeamLuckEntry[]; // All teams ranked #1 Luckiest -> #N Unluckiest
+}
+
 export interface SeasonAccolades {
   season_year: number;
   is_in_progress: boolean;
@@ -884,6 +991,9 @@ export interface SeasonAccolades {
   biggest_upset: BiggestUpsetAccolade | null;
   avatar_last_airbender: AvatarVanishAccolade | null;
   taco_award: TacoAwardAccolade | null;
+  best_loser: BestLoserAccolade | null;
+  luckiest_team: SeasonLuckAccolade | null;
+  unluckiest_team: SeasonLuckAccolade | null;
 }
 
 export interface ChampionshipPendingTeam {

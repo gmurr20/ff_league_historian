@@ -5,10 +5,12 @@ import type {
   BiggestFleeceAccolade,
   LeastActiveManagerAccolade,
   TacoAwardAccolade,
+  BestLoserAccolade,
 } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import PlayerAvatar from '@/components/ui/PlayerAvatar.vue';
 import TacoAwardCard from '@/components/hall_of_fame/TacoAwardCard.vue';
+import BestLoserCard from '@/components/hall_of_fame/BestLoserCard.vue';
 import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 import { gradeTileClass, positionBadgeClass } from '@/components/trades/tradeUi';
 import { ChevronRight } from 'lucide-vue-next';
@@ -18,6 +20,7 @@ const props = defineProps<{
   biggestFleece: BiggestFleeceAccolade | null;
   leastActive: LeastActiveManagerAccolade | null;
   tacoAward: TacoAwardAccolade | null;
+  bestLoser: BestLoserAccolade | null;
 }>();
 
 const emit = defineEmits<{
@@ -25,12 +28,18 @@ const emit = defineEmits<{
   (e: 'select-fleece', fleece: BiggestFleeceAccolade): void;
   (e: 'select-activity', leastActive: LeastActiveManagerAccolade): void;
   (e: 'select-taco', taco: TacoAwardAccolade): void;
+  (e: 'select-best-loser', loser: BestLoserAccolade): void;
 }>();
 
 const visibleCount = computed(
   () =>
-    [props.bestKeeper, props.biggestFleece, props.leastActive, props.tacoAward].filter(Boolean)
-      .length
+    [
+      props.bestKeeper,
+      props.biggestFleece,
+      props.leastActive,
+      props.tacoAward,
+      props.bestLoser,
+    ].filter(Boolean).length
 );
 
 function formatRecord(m: LeastActiveManagerAccolade): string {
@@ -206,7 +215,7 @@ function formatRecord(m: LeastActiveManagerAccolade): string {
         role="button"
         tabindex="0"
         class="group rounded-2xl border border-slate-800/90 hover:border-slate-600 bg-[#0c111d] hover:bg-[#0f1626] p-4 flex flex-col justify-between transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/50"
-        :class="{ 'md:col-span-2': !tacoAward && visibleCount % 2 === 1 }"
+        :class="{ 'md:col-span-2': !tacoAward && !bestLoser && visibleCount % 2 === 1 }"
         @click="emit('select-activity', leastActive)"
         @keydown.enter="emit('select-activity', leastActive)"
         @keydown.space.prevent="emit('select-activity', leastActive)"
@@ -277,8 +286,16 @@ function formatRecord(m: LeastActiveManagerAccolade): string {
       <TacoAwardCard
         v-if="tacoAward"
         :taco="tacoAward"
-        :span-full="visibleCount % 2 === 1"
+        :span-full="!bestLoser && visibleCount % 2 === 1"
         @select="emit('select-taco', tacoAward)"
+      />
+
+      <!-- 5. BEST LOSER (Most High-Score Losses -> TeamAccoladeDrawer) -->
+      <BestLoserCard
+        v-if="bestLoser"
+        :loser="bestLoser"
+        :span-full="visibleCount % 2 === 1"
+        @select="emit('select-best-loser', bestLoser)"
       />
   </div>
 </template>

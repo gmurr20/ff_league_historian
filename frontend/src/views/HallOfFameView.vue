@@ -8,6 +8,8 @@ import type {
   MostPointsForAccolade,
   LeastActiveManagerAccolade,
   TacoAwardAccolade,
+  BestLoserAccolade,
+  SeasonLuckAccolade,
   WorstManagerWeekAccolade,
   BiggestUpsetAccolade,
   ChampionshipPendingTeam,
@@ -21,6 +23,7 @@ import PlayerGameLogDrawer, {
   type PlayerLogDrawerPayload,
 } from '@/components/hall_of_fame/PlayerGameLogDrawer.vue';
 import TeamAccoladeDrawer from '@/components/hall_of_fame/TeamAccoladeDrawer.vue';
+import TeamLuckDrawer from '@/components/hall_of_fame/TeamLuckDrawer.vue';
 import TacoAwardDrawer from '@/components/hall_of_fame/TacoAwardDrawer.vue';
 import WorstWeekLineupDrawer from '@/components/hall_of_fame/WorstWeekLineupDrawer.vue';
 import TradeAutopsyDrawer from '@/components/trades/TradeAutopsyDrawer.vue';
@@ -43,10 +46,15 @@ const playerDrawerOpen = ref(false);
 const activePlayerPayload = ref<PlayerLogDrawerPayload | null>(null);
 
 const teamDrawerOpen = ref(false);
-const teamDrawerMode = ref<'bounties' | 'points' | 'activity'>('bounties');
+const teamDrawerMode = ref<'bounties' | 'points' | 'activity' | 'best_loser'>('bounties');
 const activeBounties = ref<MostBountiesAccolade | null>(null);
 const activePointsFor = ref<MostPointsForAccolade | null>(null);
 const activeLeastActive = ref<LeastActiveManagerAccolade | null>(null);
+const activeBestLoser = ref<BestLoserAccolade | null>(null);
+
+const luckDrawerOpen = ref(false);
+const activeLuckAccolade = ref<SeasonLuckAccolade | null>(null);
+const activeLuckMode = ref<'luckiest' | 'unluckiest'>('luckiest');
 
 const tradeDrawerOpen = ref(false);
 const activeFleeceTrade = ref<TradeDetail | null>(null);
@@ -113,6 +121,18 @@ function openActivityDrawer(leastActive: LeastActiveManagerAccolade): void {
   activeLeastActive.value = leastActive;
   teamDrawerMode.value = 'activity';
   teamDrawerOpen.value = true;
+}
+
+function openBestLoserDrawer(loser: BestLoserAccolade): void {
+  activeBestLoser.value = loser;
+  teamDrawerMode.value = 'best_loser';
+  teamDrawerOpen.value = true;
+}
+
+function openLuckDrawer(accolade: SeasonLuckAccolade, mode: 'luckiest' | 'unluckiest'): void {
+  activeLuckAccolade.value = accolade;
+  activeLuckMode.value = mode;
+  luckDrawerOpen.value = true;
 }
 
 function openUpsetDrawer(upset: BiggestUpsetAccolade): void {
@@ -393,6 +413,8 @@ onMounted(() => {
           @open-bounties="openBountiesDrawer"
           @open-points="openPointsDrawer"
           @open-activity="openActivityDrawer"
+          @open-best-loser="openBestLoserDrawer"
+          @open-luck="openLuckDrawer"
           @open-taco="openTacoDrawer"
           @open-worst-week="openWorstWeekDrawer"
           @open-upset="openUpsetDrawer"
@@ -419,6 +441,13 @@ onMounted(() => {
       :bounties="activeBounties"
       :points-for="activePointsFor"
       :least-active="activeLeastActive"
+      :best-loser="activeBestLoser"
+      :season-year="activeSeasonYear"
+    />
+    <TeamLuckDrawer
+      v-model="luckDrawerOpen"
+      :accolade="activeLuckAccolade"
+      :initial-mode="activeLuckMode"
       :season-year="activeSeasonYear"
     />
     <TacoAwardDrawer

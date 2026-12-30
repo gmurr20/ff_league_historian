@@ -8,7 +8,10 @@ export type AccoladeEmblemKind =
   | 'fleece'
   | 'least_active'
   | 'worst_week'
-  | 'taco';
+  | 'taco'
+  | 'best_loser'
+  | 'luckiest'
+  | 'unluckiest';
 
 const props = withDefaults(
   defineProps<{
@@ -30,6 +33,9 @@ const LABELS: Record<AccoladeEmblemKind, string> = {
   least_active: 'Cobwebbed Couch Emblem',
   worst_week: 'Paper Bag Mask Emblem',
   taco: 'Taco Award Emblem',
+  best_loser: 'Cracked Silver Crown Emblem',
+  luckiest: 'Four-Leaf Clover & Horseshoe Emblem',
+  unluckiest: 'Storm Cloud & Cracked Horseshoe Emblem',
 };
 </script>
 
@@ -303,7 +309,7 @@ const LABELS: Record<AccoladeEmblemKind, string> = {
 
     <!-- 9. THE TACO AWARD: Crisp Illustrated Hard-Shell Taco -->
     <svg
-      v-else
+      v-else-if="props.kind === 'taco'"
       viewBox="0 0 64 64"
       class="w-full h-full drop-shadow-sm"
       xmlns="http://www.w3.org/2000/svg"
@@ -339,6 +345,139 @@ const LABELS: Record<AccoladeEmblemKind, string> = {
       <circle cx="37" cy="41.5" r="1.3" fill="#b45309" />
       <circle cx="44" cy="37.5" r="1.2" fill="#b45309" />
       <circle cx="27" cy="43" r="1.1" fill="#b45309" />
+    </svg>
+
+    <!-- 10. BEST LOSER: Cracked Silver Crown with Falling Teardrop -->
+    <svg
+      v-else-if="props.kind === 'best_loser'"
+      viewBox="0 0 64 64"
+      class="w-full h-full drop-shadow-sm"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <circle cx="32" cy="32" r="30" fill="#0f172a" stroke="#94a3b8" stroke-opacity="0.55" stroke-width="2" />
+      <!-- Tilted silver crown body -->
+      <g transform="rotate(-7 32 32)">
+        <path
+          d="M14 43 L12 22 L23 30 L32 17 L41 30 L52 22 L50 43 Z"
+          fill="#cbd5e1"
+          stroke="#475569"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+        />
+        <!-- Crown highlight facet -->
+        <path d="M16 41 L15 26 L23 32 L32 21 L32 41 Z" fill="#f8fafc" fill-opacity="0.35" />
+        <!-- Crown bottom band -->
+        <rect x="13.5" y="40.5" width="37" height="5" rx="2" fill="#94a3b8" stroke="#475569" stroke-width="1.2" />
+        <!-- Silver jewels on tips -->
+        <circle cx="12" cy="21" r="2.2" fill="#e2e8f0" stroke="#475569" stroke-width="1" />
+        <circle cx="32" cy="16" r="2.5" fill="#e2e8f0" stroke="#475569" stroke-width="1" />
+        <circle cx="52" cy="21" r="2.2" fill="#e2e8f0" stroke="#475569" stroke-width="1" />
+        <!-- Jagged fracture crack down middle of crown -->
+        <path
+          d="M32 19 L29.5 26 L34.5 31 L30 37 L33.5 45"
+          fill="none"
+          stroke="#0f172a"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </g>
+      <!-- Glossy sky-blue consolation teardrop -->
+      <path
+        d="M47.5 36 C47.5 36 53 42.5 53 46.2 C53 49.4 50.5 51.8 47.5 51.8 C44.5 51.8 42 49.4 42 46.2 C42 42.5 47.5 36 47.5 36 Z"
+        fill="#38bdf8"
+        stroke="#0369a1"
+        stroke-width="1.2"
+      />
+      <ellipse cx="45.8" cy="45.5" rx="1.2" ry="2.2" transform="rotate(-12 45.8 45.5)" fill="#e0f2fe" fill-opacity="0.85" />
+    </svg>
+
+    <!-- 11. LUCKIEST TEAM: Golden Horseshoe & Four-Leaf Clover -->
+    <svg
+      v-else-if="props.kind === 'luckiest'"
+      viewBox="0 0 64 64"
+      class="w-full h-full drop-shadow-sm"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <circle cx="32" cy="32" r="30" fill="#0f172a" stroke="#10b981" stroke-opacity="0.55" stroke-width="2" />
+      <!-- Lucky golden U-horseshoe (open up to hold luck) -->
+      <path
+        d="M17 16 L17 34 C17 44 23.5 50 32 50 C40.5 50 47 44 47 34 L47 16"
+        fill="none"
+        stroke="#f59e0b"
+        stroke-width="6.5"
+        stroke-linecap="round"
+      />
+      <path
+        d="M17 16 L17 34 C17 44 23.5 50 32 50 C40.5 50 47 44 47 34 L47 16"
+        fill="none"
+        stroke="#fde68a"
+        stroke-opacity="0.5"
+        stroke-width="2"
+        stroke-linecap="round"
+      />
+      <!-- Horseshoe nail holes -->
+      <circle cx="17" cy="24" r="1.2" fill="#78350f" />
+      <circle cx="17.5" cy="33" r="1.2" fill="#78350f" />
+      <circle cx="47" cy="24" r="1.2" fill="#78350f" />
+      <circle cx="46.5" cy="33" r="1.2" fill="#78350f" />
+      <!-- Vibrant four-leaf clover nestled inside -->
+      <g fill="#22c55e" stroke="#14532d" stroke-width="1.1">
+        <circle cx="27.2" cy="24.5" r="5.5" />
+        <circle cx="36.8" cy="24.5" r="5.5" />
+        <circle cx="27.2" cy="33.5" r="5.5" />
+        <circle cx="36.8" cy="33.5" r="5.5" />
+      </g>
+      <!-- Inner clover highlights -->
+      <circle cx="26.5" cy="23.5" r="1.8" fill="#86efac" fill-opacity="0.55" />
+      <circle cx="36.2" cy="23.5" r="1.8" fill="#86efac" fill-opacity="0.55" />
+      <!-- Stem -->
+      <path d="M32 34 Q32 41 28 45" fill="none" stroke="#16a34a" stroke-width="2.4" stroke-linecap="round" />
+    </svg>
+
+    <!-- 12. UNLUCKIEST TEAM: Dark Storm Cloud + Lightning & Cracked Horseshoe -->
+    <svg
+      v-else
+      viewBox="0 0 64 64"
+      class="w-full h-full drop-shadow-sm"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <circle cx="32" cy="32" r="30" fill="#0f172a" stroke="#f43f5e" stroke-opacity="0.55" stroke-width="2" />
+      <!-- Brooding storm cloud -->
+      <path
+        d="M17 31 C13 31 11 27.5 12.5 24 C13.5 21.5 16 20.5 18.5 20.8 C20.2 16.5 25 14 29.8 15 C32.5 13 37.5 13.2 40 16.5 C43.5 15.8 47.5 18 48.5 21.5 C51.5 22.5 52.5 26.5 50.5 29 C49.5 30.5 47.8 31 46 31 Z"
+        fill="#475569"
+        stroke="#1e293b"
+        stroke-width="1.4"
+        stroke-linejoin="round"
+      />
+      <!-- Cloud inner shadow -->
+      <path d="M18 28.5 L45 28.5" stroke="#334155" stroke-width="2" stroke-linecap="round" />
+      <!-- Slanted rain streaks -->
+      <path d="M18 35 L15.5 41 M46 35 L43.5 41" stroke="#64748b" stroke-width="1.8" stroke-linecap="round" />
+      <!-- Cracked upside-down horseshoe losing its luck at bottom -->
+      <path
+        d="M21 51 L21 44 C21 40 24.5 37.5 28.5 37"
+        fill="none"
+        stroke="#94a3b8"
+        stroke-width="3.6"
+        stroke-linecap="round"
+      />
+      <path
+        d="M43 51 L43 44 C43 40 39.5 37.5 35.5 37"
+        fill="none"
+        stroke="#94a3b8"
+        stroke-width="3.6"
+        stroke-linecap="round"
+      />
+      <!-- Sharp rose-amber lightning bolt splitting the horseshoe -->
+      <path
+        d="M34 26 L27.5 37 L32.5 37 L29 48.5 L38.5 34.5 L33.5 34.5 L37 26 Z"
+        fill="#f43f5e"
+        stroke="#fda4af"
+        stroke-width="1"
+        stroke-linejoin="round"
+      />
     </svg>
   </span>
 </template>
