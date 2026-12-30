@@ -182,7 +182,14 @@ interface CleanTradeGroup {
 const groupedTrades = computed<CleanTradeGroup[]>(() => {
   const map = new Map<string, FutureDraftTradeLogEntry[]>();
   for (const entry of props.draftData.traded_picks_log) {
-    const key = entry.espn_transaction_id || `tx-${entry.round}-${entry.original_team.team_id}`;
+    const tradeIdKey =
+      entry.trade_detail && entry.trade_detail.trade_id > 0
+        ? `trade-${entry.trade_detail.trade_id}`
+        : null;
+    const key =
+      tradeIdKey ||
+      entry.espn_transaction_id ||
+      `tx-${entry.week ?? 'pre'}-${entry.executed_at ?? 'unknown'}`;
     if (!map.has(key)) {
       map.set(key, []);
     }
@@ -191,10 +198,11 @@ const groupedTrades = computed<CleanTradeGroup[]>(() => {
 
   const result: CleanTradeGroup[] = [];
 
-  for (const [txId, entries] of map.entries()) {
+  for (const [groupKey, entries] of map.entries()) {
     const first = entries[0];
+    const txId = first.espn_transaction_id || groupKey;
     const txDetail: TradeDetail | null =
-      first.trade_detail ||
+      entries.find((e) => e.trade_detail)?.trade_detail ||
       props.draftData.trades?.find((t) => t.espn_transaction_id === txId) ||
       null;
 
@@ -210,10 +218,19 @@ const groupedTrades = computed<CleanTradeGroup[]>(() => {
             playersGained: [],
           });
         }
-        teamMap.get(entry.from_team.team_id)!.lost.push({
-          round: entry.round,
-          originalTeam: entry.original_team,
-        });
+        const fromSide = teamMap.get(entry.from_team.team_id)!;
+        if (
+          !fromSide.lost.some(
+            (p) =>
+              p.round === entry.round &&
+              p.originalTeam.team_id === entry.original_team.team_id
+          )
+        ) {
+          fromSide.lost.push({
+            round: entry.round,
+            originalTeam: entry.original_team,
+          });
+        }
       }
 
       if (!teamMap.has(entry.to_team.team_id)) {
@@ -224,10 +241,19 @@ const groupedTrades = computed<CleanTradeGroup[]>(() => {
           playersGained: [],
         });
       }
-      teamMap.get(entry.to_team.team_id)!.gained.push({
-        round: entry.round,
-        originalTeam: entry.original_team,
-      });
+      const toSide = teamMap.get(entry.to_team.team_id)!;
+      if (
+        !toSide.gained.some(
+          (p) =>
+            p.round === entry.round &&
+            p.originalTeam.team_id === entry.original_team.team_id
+        )
+      ) {
+        toSide.gained.push({
+          round: entry.round,
+          originalTeam: entry.original_team,
+        });
+      }
     }
 
     // Attach players involved for each side from rich TradeDetail
@@ -487,6 +513,21 @@ function getTeamTrades(teamId: number): CleanTradeGroup[] {
   return groupedTrades.value.filter((gt) =>
     gt.sides.some((s) => s.team.team_id === teamId)
   );
+}
+
+const selectedDrawerTeamTrades = computed<CleanTradeGroup[]>(() => {
+  if (!selectedDrawerTeam.value) return [];
+  return getTeamTrades(selectedDrawerTeam.value.team_id);
+});
+
+function getTradePartnersLabel(group: CleanTradeGroup, teamId: number): string {
+  const others = group.sides.filter((s) => s.team.team_id !== teamId);
+  if (others.length === 0) return 'Trade Partner';
+  return others.map((s) => s.team.team_name).join(' & ');
+}
+
+function getTeamTradeSide(group: CleanTradeGroup, teamId: number): CleanTradeSide | undefined {
+  return group.sides.find((s) => s.team.team_id === teamId);
 }
 
 // ---------------------------------------------------------------------------
@@ -1589,15 +1630,20 @@ function selectRoundPill(r: number | null) {
               {{ draftData.season_year }} Pick Swap Summary
             </div>
             <button
-              v-for="tGroup in getTeamTrades(selectedDrawerTeam.team_id)"
-              :key="tGroup.transactionId"
+              v-if="selectedDrawerTeamTrades.length === 1"
               type="button"
               class="inline-flex items-center gap-1 text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-indigo-950/60 text-indigo-300 border border-indigo-500/40 hover:border-indigo-400 cursor-pointer"
-              @click="openFullTrade(tGroup)"
+              @click="openFullTrade(selectedDrawerTeamTrades[0])"
             >
               <span>View Full Trade Details</span>
               <ArrowUpRight class="w-3.5 h-3.5 text-indigo-400" />
             </button>
+            <span
+              v-else-if="selectedDrawerTeamTrades.length > 1"
+              class="text-[10.5px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-950 text-slate-400 border border-slate-800"
+            >
+              {{ selectedDrawerTeamTrades.length }} Trades
+            </span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1643,6 +1689,55 @@ function selectRoundPill(r: number | null) {
                   {{ awayPick.current_team.team_name }}
                 </div>
               </div>
+            </button>
+          </div>
+
+          <!-- Multiple distinct trades: labeled row per trade instead of repeated identical buttons -->
+          <div
+            v-if="selectedDrawerTeamTrades.length > 1"
+            class="pt-2.5 border-t border-slate-800/80 space-y-1.5"
+          >
+            <div class="text-[10px] font-mono uppercase text-slate-400 font-bold tracking-wider">
+              Trades Involved
+            </div>
+            <button
+              v-for="tGroup in selectedDrawerTeamTrades"
+              :key="tGroup.transactionId"
+              type="button"
+              class="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-indigo-500/50 transition-colors cursor-pointer text-left group"
+              @click="openFullTrade(tGroup)"
+            >
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="flex items-center gap-1.5 text-xs min-w-0">
+                  <span class="font-mono font-bold text-slate-300 shrink-0">
+                    {{ tGroup.week ? `Wk ${tGroup.week}` : 'Preseason' }}
+                  </span>
+                  <span class="text-slate-600 shrink-0">·</span>
+                  <span class="text-white font-semibold truncate">
+                    vs {{ getTradePartnersLabel(tGroup, selectedDrawerTeam.team_id) }}
+                  </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1 text-[10px] font-mono">
+                  <span
+                    v-for="g in getTeamTradeSide(tGroup, selectedDrawerTeam.team_id)?.gained || []"
+                    :key="`tg-g-${g.round}-${g.originalTeam.team_id}`"
+                    class="px-1.5 py-0.2 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 font-bold"
+                  >
+                    +Rd {{ g.round }}
+                  </span>
+                  <span
+                    v-for="l in getTeamTradeSide(tGroup, selectedDrawerTeam.team_id)?.lost || []"
+                    :key="`tg-l-${l.round}-${l.originalTeam.team_id}`"
+                    class="px-1.5 py-0.2 rounded bg-rose-950/60 text-rose-400 border border-rose-500/30 font-bold"
+                  >
+                    -Rd {{ l.round }}
+                  </span>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-indigo-300 group-hover:text-indigo-200 shrink-0">
+                <span>Details</span>
+                <ArrowUpRight class="w-3.5 h-3.5 text-indigo-400" />
+              </span>
             </button>
           </div>
         </div>

@@ -227,6 +227,26 @@ def _build_future_draft_data(
     # Traded picks ledger feed
     traded_picks_log: list[dict[str, Any]] = []
     processed_item_ids: set[int] = set()
+    logged_tx_rounds: set[tuple[str, int]] = set()
+    seen_log_keys: set[tuple[str, int, int, int | None, int]] = set()
+
+    def _resolve_canonical_tx(tx: Transaction) -> tuple[str, dict[str, Any] | None]:
+        canonical_id = str(tx.espn_transaction_id)
+        detail = trade_detail_map.get(canonical_id)
+        if not detail and tx.related_espn_transaction_id:
+            rel_id = str(tx.related_espn_transaction_id)
+            if rel_id in trade_detail_map:
+                detail = trade_detail_map[rel_id]
+                canonical_id = rel_id
+        return canonical_id, detail
+
+    def _mark_logged(tx: Transaction | None, canonical_id: str, round_num: int) -> None:
+        logged_tx_rounds.add((canonical_id, int(round_num)))
+        if tx is not None:
+            if tx.espn_transaction_id:
+                logged_tx_rounds.add((str(tx.espn_transaction_id), int(round_num)))
+            if tx.related_espn_transaction_id:
+                logged_tx_rounds.add((str(tx.related_espn_transaction_id), int(round_num)))
 
     for traded_pick, item, tx in traded_picks_records:
         if tx.espn_transaction_id in deleted_trade_ids or (
@@ -256,12 +276,23 @@ def _build_future_draft_data(
             ) if from_team else None
 
         if target_pick:
+            canonical_tx_id, tx_detail = _resolve_canonical_tx(tx)
+            log_key = (
+                canonical_tx_id,
+                int(round_num),
+                int(target_pick["original_team"]["team_id"]),
+                int(from_team.id) if from_team else None,
+                int(to_team.id),
+            )
+            if log_key in seen_log_keys:
+                _mark_logged(tx, canonical_tx_id, round_num)
+                continue
+
             target_pick["current_team"] = _team_dict(to_team)
             target_pick["is_traded"] = True
-            tx_detail = trade_detail_map.get(str(tx.espn_transaction_id))
             trade_info = {
                 "transaction_id": tx.id,
-                "espn_transaction_id": tx.espn_transaction_id,
+                "espn_transaction_id": canonical_tx_id,
                 "week": tx.week,
                 "executed_at": tx.executed_at.isoformat() if tx.executed_at else None,
                 "from_team": _team_dict(from_team) if from_team else None,
@@ -279,9 +310,11 @@ def _build_future_draft_data(
                 "to_team": _team_dict(to_team),
                 "week": tx.week,
                 "executed_at": tx.executed_at.isoformat() if tx.executed_at else None,
-                "espn_transaction_id": tx.espn_transaction_id,
+                "espn_transaction_id": canonical_tx_id,
                 "trade_detail": tx_detail,
             })
+            seen_log_keys.add(log_key)
+            _mark_logged(tx, canonical_tx_id, round_num)
 
     # Catch any legacy placeholder items
     for item, tx, player in all_trade_items:
@@ -309,12 +342,23 @@ def _build_future_draft_data(
             None
         )
         if target_pick:
+            canonical_tx_id, tx_detail = _resolve_canonical_tx(tx)
+            log_key = (
+                canonical_tx_id,
+                int(round_num),
+                int(target_pick["original_team"]["team_id"]),
+                int(from_team.id),
+                int(to_team.id),
+            )
+            if log_key in seen_log_keys:
+                _mark_logged(tx, canonical_tx_id, round_num)
+                continue
+
             target_pick["current_team"] = _team_dict(to_team)
             target_pick["is_traded"] = True
-            tx_detail = trade_detail_map.get(str(tx.espn_transaction_id))
             trade_info = {
                 "transaction_id": tx.id,
-                "espn_transaction_id": tx.espn_transaction_id,
+                "espn_transaction_id": canonical_tx_id,
                 "week": tx.week,
                 "executed_at": tx.executed_at.isoformat() if tx.executed_at else None,
                 "from_team": _team_dict(from_team),
@@ -331,12 +375,13 @@ def _build_future_draft_data(
                 "to_team": _team_dict(to_team),
                 "week": tx.week,
                 "executed_at": tx.executed_at.isoformat() if tx.executed_at else None,
-                "espn_transaction_id": tx.espn_transaction_id,
+                "espn_transaction_id": canonical_tx_id,
                 "trade_detail": tx_detail,
             })
+            seen_log_keys.add(log_key)
+            _mark_logged(tx, canonical_tx_id, round_num)
 
     # Also apply any supplemental_picks from TradeOverride / edited_trades not yet in traded_picks_log
-    logged_tx_rounds = {(entry["espn_transaction_id"], int(entry["round"])) for entry in traded_picks_log}
     for e_tx_id, e_val in edited_trades.items():
         if e_tx_id in deleted_trade_ids or not isinstance(e_val, dict):
             continue
@@ -345,7 +390,7 @@ def _build_future_draft_data(
             if p_year != future_season_year:
                 continue
             r_num = int(sp_pick.get("round") or 1)
-            if (e_tx_id, r_num) in logged_tx_rounds:
+            if (str(e_tx_id), r_num) in logged_tx_rounds:
                 continue
             to_espn = sp_pick.get("to_espn_team_id")
             from_espn = sp_pick.get("from_espn_team_id")
@@ -356,13 +401,24 @@ def _build_future_draft_data(
                 continue
             target_pick = pick_lookup_by_round_orig_espn.get((r_num, int(orig_espn))) if orig_espn else None
             if target_pick:
+                log_key = (
+                    str(e_tx_id),
+                    int(r_num),
+                    int(target_pick["original_team"]["team_id"]),
+                    int(from_team.id),
+                    int(to_team.id),
+                )
+                if log_key in seen_log_keys:
+                    _mark_logged(None, str(e_tx_id), r_num)
+                    continue
+
                 target_pick["current_team"] = _team_dict(to_team)
                 target_pick["is_traded"] = True
                 w_val = e_val.get("week")
                 tx_detail = trade_detail_map.get(str(e_tx_id))
                 trade_info = {
                     "transaction_id": 0,
-                    "espn_transaction_id": e_tx_id,
+                    "espn_transaction_id": str(e_tx_id),
                     "week": w_val,
                     "executed_at": None,
                     "from_team": _team_dict(from_team),
@@ -379,10 +435,11 @@ def _build_future_draft_data(
                     "to_team": _team_dict(to_team),
                     "week": w_val,
                     "executed_at": None,
-                    "espn_transaction_id": e_tx_id,
+                    "espn_transaction_id": str(e_tx_id),
                     "trade_detail": tx_detail,
                 })
-                logged_tx_rounds.add((e_tx_id, r_num))
+                seen_log_keys.add(log_key)
+                _mark_logged(None, str(e_tx_id), r_num)
 
     # 4. Populate Team Inventories & Pick Counts
     teams_summary_map = {t["team_id"]: t for t in ordered_teams_summary}

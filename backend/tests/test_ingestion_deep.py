@@ -726,10 +726,31 @@ def test_canonical_trade_overrides_multi_trades_and_supplemental_picks(db_sessio
     assert "2024 Round 16 Pick" in side_a_names
     assert "2024 Round 4 Pick" in side_b_names
 
-    # Verify Drafts page future draft board shows the traded 2024 picks
+    # Verify Drafts page future draft board shows the traded 2024 picks without duplicates
     drafts_data = get_draft_data(db_session, season_filter=None)
     assert drafts_data["future_draft"] is not None
     assert len(drafts_data["future_draft"]["traded_picks_log"]) == 2
+    assert len(drafts_data["future_draft"]["trades"]) == 1
+
+    # Even if the Transaction row uses an execution ID linked via related_espn_transaction_id
+    # to the override's proposal ID, supplemental_picks must NOT duplicate traded_picks_log entries.
+    tx1_row = (
+        db_session.query(Transaction)
+        .filter_by(season_year=2023, espn_transaction_id="tx-exec-1")
+        .first()
+    )
+    assert tx1_row is not None
+    tx1_row.espn_transaction_id = "tx-accept-alias-1"
+    tx1_row.related_espn_transaction_id = "tx-exec-1"
+    db_session.flush()
+
+    drafts_data_aliased = get_draft_data(db_session, season_filter=None)
+    assert len(drafts_data_aliased["future_draft"]["traded_picks_log"]) == 2
+    assert {
+        entry["espn_transaction_id"]
+        for entry in drafts_data_aliased["future_draft"]["traded_picks_log"]
+    } == {"tx-exec-1"}
+    assert len(drafts_data_aliased["future_draft"]["trades"]) == 1
 
 
 def test_week_zero_and_playoff_bye_roster_persistence(db_session):
