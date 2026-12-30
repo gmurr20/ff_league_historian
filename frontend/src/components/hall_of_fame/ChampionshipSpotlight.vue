@@ -174,9 +174,6 @@ function delta(p: TrophyLineupPlayer): number {
         <h3 class="text-sm sm:text-base font-extrabold text-white tracking-tight">
           Top 4 Championship Game Performers
         </h3>
-        <p class="text-[11px] text-slate-400 mt-0.5">
-          The 4 marquee starters who led {{ champion.team_name }} to the title
-        </p>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">

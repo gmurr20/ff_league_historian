@@ -74,6 +74,12 @@ const isMidSeasonLocked = computed<boolean>(() => {
   return !hallOfFameData.value.featured_champion && !hallOfFameData.value.season_accolades;
 });
 
+const activeSeasonBanner = computed(() => {
+  const champ = hallOfFameData.value?.featured_champion;
+  if (!champ) return null;
+  return hallOfFameData.value?.banners.find((b) => b.season_year === champ.season_year) ?? null;
+});
+
 async function loadHallOfFame(season: number | null): Promise<void> {
   loading.value = true;
   error.value = null;
@@ -255,6 +261,15 @@ onMounted(() => {
 
       <!-- VIEW C: SPECIFIC YEAR (Completed OR Championship Week Live) -->
       <template v-else>
+        <!-- Decided Season Championship Banner hoisted at top -->
+        <section v-if="activeSeasonBanner" id="season-banner" class="scroll-mt-20">
+          <ChampionshipBanners
+            :banners="[activeSeasonBanner]"
+            :selected-season="activeSeasonBanner.season_year"
+            single-mode
+          />
+        </section>
+
         <!-- Champion Spotlight OR "Banner Pending" Championship Matchup Plaque -->
         <section id="champion-spotlight" class="scroll-mt-20">
           <ChampionshipSpotlight

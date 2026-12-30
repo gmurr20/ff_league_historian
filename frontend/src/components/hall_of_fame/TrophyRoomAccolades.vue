@@ -373,16 +373,7 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
       </div>
     </div>
 
-    <!-- 2. All-League First Team (Positional MVPs — Pure Total Points + Playoff Pts) -->
-    <div v-if="accolades.positional_mvps.length > 0" id="all-league" class="scroll-mt-20">
-      <PositionalMvpsGrid
-        :mvps="accolades.positional_mvps"
-        :season-year="accolades.season_year"
-        @select-player="handleSelectPositionalMvp"
-      />
-    </div>
-
-    <!-- 3. Waiver Wire & Bench Production (Overall + Non-QB pairs) -->
+    <!-- 2. Waiver Wire & Bench Production (Overall + Non-QB pairs) -->
     <div v-if="hasWaiverOrBench" id="waivers-bench" class="scroll-mt-20">
       <WaiverBenchPairGrid
         :best-waiver="accolades.best_waiver_pickup"
@@ -394,7 +385,7 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
       />
     </div>
 
-    <!-- 4. Front Office & Transactions -->
+    <!-- 3. Front Office & Transactions -->
     <div v-if="hasFrontOffice" id="front-office" class="scroll-mt-20">
       <FrontOfficeAwardsGrid
         :best-keeper="accolades.best_keeper"
@@ -408,11 +399,20 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
       />
     </div>
 
-    <!-- 5. Lineup Mismanagement: Worst Manager Week -->
+    <!-- 4. Lineup Mismanagement: Worst Manager Week -->
     <div v-if="accolades.worst_manager_week" id="worst-week" class="scroll-mt-20">
       <WorstManagerWeekCard
         :fumble="accolades.worst_manager_week"
         @select="emit('open-worst-week', accolades.worst_manager_week!)"
+      />
+    </div>
+
+    <!-- 5. All-League First Team (Positional MVPs — Pure Total Points + Playoff Pts) -->
+    <div v-if="accolades.positional_mvps.length > 0" id="all-league" class="scroll-mt-20">
+      <PositionalMvpsGrid
+        :mvps="accolades.positional_mvps"
+        :season-year="accolades.season_year"
+        @select-player="handleSelectPositionalMvp"
       />
     </div>
   </section>

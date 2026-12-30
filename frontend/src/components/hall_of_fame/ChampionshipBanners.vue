@@ -3,13 +3,15 @@ import type { HallOfFameBanner } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import { Trophy, Crown, Check } from 'lucide-vue-next';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     banners: HallOfFameBanner[];
     selectedSeason?: number | null;
+    singleMode?: boolean;
   }>(),
   {
     selectedSeason: null,
+    singleMode: false,
   }
 );
 
@@ -41,12 +43,16 @@ function formatRecord(banner: HallOfFameBanner): string {
             <Trophy class="w-3.5 h-3.5 fill-amber-400/30" />
           </div>
           <h3 class="text-xs sm:text-sm font-black font-mono tracking-wider uppercase text-white truncate">
-            STADIUM RAFTERS
+            {{ props.singleMode && banners[0] ? `${banners[0].season_year} CHAMPIONSHIP BANNER` : 'STADIUM RAFTERS' }}
           </h3>
         </div>
 
         <span class="text-[10px] sm:text-[11px] font-mono font-bold text-amber-400 bg-amber-500/10 px-2 sm:px-2.5 py-1 rounded-md border border-amber-500/30 shrink-0 whitespace-nowrap">
-          {{ banners.length }} {{ banners.length === 1 ? 'BANNER' : 'BANNERS' }} HOISTED
+          {{
+            props.singleMode
+              ? 'OFFICIAL BANNER'
+              : `${banners.length} ${banners.length === 1 ? 'BANNER' : 'BANNERS'} HOISTED`
+          }}
         </span>
       </div>
 
@@ -70,13 +76,15 @@ function formatRecord(banner: HallOfFameBanner): string {
       <div
         v-for="banner in banners"
         :key="banner.season_year"
-        @click="emit('selectSeason', banner.season_year)"
-        class="group relative cursor-pointer flex flex-col items-center transition-transform duration-200 hover:-translate-y-1"
-        :class="
-          banners.length === 2
-            ? 'w-full sm:w-[195px] sm:shrink-0'
-            : 'shrink-0 w-[168px] sm:w-[195px] snap-center'
-        "
+        @click="!props.singleMode && emit('selectSeason', banner.season_year)"
+        class="group relative flex flex-col items-center transition-transform duration-200"
+        :class="[
+          props.singleMode
+            ? 'w-[220px] sm:w-[235px] shrink-0 cursor-default'
+            : banners.length === 2
+              ? 'w-full sm:w-[195px] sm:shrink-0 cursor-pointer hover:-translate-y-1'
+              : 'shrink-0 w-[168px] sm:w-[195px] snap-center cursor-pointer hover:-translate-y-1',
+        ]"
       >
         <!-- Authentic Steel Suspension Cables connecting banner to ceiling rafters -->
         <div class="w-full flex justify-between px-6 mb-[-1px] z-10">
@@ -192,20 +200,22 @@ function formatRecord(banner: HallOfFameBanner): string {
             ></span>
           </div>
 
-          <!-- Active Spotlight Selection Pill -->
-          <div
-            v-if="selectedSeason === banner.season_year"
-            class="relative z-10 mt-3 w-full py-1 rounded-md bg-amber-500/20 border border-amber-500/50 text-amber-300 text-[10px] font-mono font-bold flex items-center justify-center gap-1"
-          >
-            <Check class="w-3 h-3 stroke-[3]" />
-            <span>SPOTLIGHTED</span>
-          </div>
-          <div
-            v-else
-            class="relative z-10 mt-3 w-full py-1 text-[10px] font-mono text-slate-400 group-hover:text-amber-300 transition-colors"
-          >
-            Open {{ banner.season_year }} Room ›
-          </div>
+          <!-- Active Spotlight Selection Pill (hidden in single-year banner mode) -->
+          <template v-if="!props.singleMode">
+            <div
+              v-if="selectedSeason === banner.season_year"
+              class="relative z-10 mt-3 w-full py-1 rounded-md bg-amber-500/20 border border-amber-500/50 text-amber-300 text-[10px] font-mono font-bold flex items-center justify-center gap-1"
+            >
+              <Check class="w-3 h-3 stroke-[3]" />
+              <span>SPOTLIGHTED</span>
+            </div>
+            <div
+              v-else
+              class="relative z-10 mt-3 w-full py-1 text-[10px] font-mono text-slate-400 group-hover:text-amber-300 transition-colors"
+            >
+              Open {{ banner.season_year }} Room ›
+            </div>
+          </template>
         </div>
       </div>
     </div>
