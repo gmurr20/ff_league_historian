@@ -114,19 +114,9 @@ function acqBadge(w: BestWaiverPickupAccolade): string {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-3.5">
     <!-- WAIVER WIRE PAIR: Overall + Non-QB (auto-deduplicated when identical) -->
-    <section v-if="waiverCards.length > 0" class="space-y-3">
-      <div>
-        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400">
-          WAIVER WIRE ACQUISITIONS
-        </span>
-        <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
-          Best Waiver Pickups
-        </h3>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div v-if="waiverCards.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <article
           v-for="item in waiverCards"
           :key="item.eyebrow"
@@ -203,20 +193,9 @@ function acqBadge(w: BestWaiverPickupAccolade): string {
           </div>
         </article>
       </div>
-    </section>
 
     <!-- BENCH WARMER PAIR: Overall + Non-QB (auto-deduplicated when identical) -->
-    <section v-if="benchCards.length > 0" class="space-y-3">
-      <div>
-        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-amber-400">
-          BENCH PRODUCTION
-        </span>
-        <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
-          Best Bench Warmers
-        </h3>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div v-if="benchCards.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <article
           v-for="item in benchCards"
           :key="item.eyebrow"
@@ -290,6 +269,5 @@ function acqBadge(w: BestWaiverPickupAccolade): string {
           </div>
         </article>
       </div>
-    </section>
   </div>
 </template>

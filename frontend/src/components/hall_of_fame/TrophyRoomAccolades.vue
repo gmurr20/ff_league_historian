@@ -73,13 +73,16 @@ const hasFrontOffice = computed(() =>
   )
 );
 
-const hasAnyAccolades = computed(
+const hasUnifiedAccolades = computed(
   () =>
     hasHonors.value ||
-    props.accolades.positional_mvps.length > 0 ||
     hasWaiverOrBench.value ||
     hasFrontOffice.value ||
     Boolean(props.accolades.worst_manager_week)
+);
+
+const hasAnyAccolades = computed(
+  () => hasUnifiedAccolades.value || props.accolades.positional_mvps.length > 0
 );
 
 function mapLeaderboardEntry(e: AccoladeLeaderboardEntry): DrawerLeaderboardItem {
@@ -325,18 +328,18 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
 
 <template>
   <section v-if="hasAnyAccolades" id="trophy-accolades" class="space-y-8 scroll-mt-20">
-    <!-- Section Title Bar -->
-    <div class="pb-3 border-b border-slate-800/80">
-      <span class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400 block">
-        SEASON ALMANAC
-      </span>
-      <h2 class="text-lg sm:text-xl font-black text-white tracking-tight mt-0.5">
-        {{ accolades.season_year }} League Accolades
-      </h2>
-    </div>
+    <!-- Unified Seasonal Accolades Section -->
+    <div v-if="hasUnifiedAccolades" class="space-y-3.5">
+      <div class="pb-3 border-b border-slate-800/80">
+        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400 block">
+          SEASON ALMANAC
+        </span>
+        <h2 class="text-lg sm:text-xl font-black text-white tracking-tight mt-0.5">
+          {{ accolades.season_year }} League Accolades
+        </h2>
+      </div>
 
-    <!-- 1. Season Honors: Lamar Jackson Award (Most PF) + Most Bounties + Biggest Upset + Avatar Vanish -->
-    <div v-if="hasHonors" id="season-honors" class="space-y-3.5 scroll-mt-20">
+      <!-- Lamar Jackson Award (Most PF) + Most Bounties -->
       <div
         v-if="accolades.most_points_for || accolades.most_bounties"
         class="grid grid-cols-1 lg:grid-cols-2 gap-3.5"
@@ -355,6 +358,7 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
         />
       </div>
 
+      <!-- Biggest Upset + Avatar: The Last Airbender -->
       <div
         v-if="accolades.biggest_upset || accolades.avatar_last_airbender"
         class="grid grid-cols-1 gap-3.5"
@@ -371,11 +375,10 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
           @select="handleSelectAvatar(accolades.avatar_last_airbender!)"
         />
       </div>
-    </div>
 
-    <!-- 2. Waiver Wire & Bench Production (Overall + Non-QB pairs) -->
-    <div v-if="hasWaiverOrBench" id="waivers-bench" class="scroll-mt-20">
+      <!-- Waiver Wire & Bench Warmers -->
       <WaiverBenchPairGrid
+        v-if="hasWaiverOrBench"
         :best-waiver="accolades.best_waiver_pickup"
         :best-non-qb-waiver="accolades.best_non_qb_waiver_pickup"
         :best-bench-warmer="accolades.best_bench_warmer"
@@ -383,11 +386,10 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
         @select-waiver="handleSelectWaiver"
         @select-bench="handleSelectBench"
       />
-    </div>
 
-    <!-- 3. Front Office & Transactions -->
-    <div v-if="hasFrontOffice" id="front-office" class="scroll-mt-20">
+      <!-- Keepers, Trades, Least Active & The Taco Award -->
       <FrontOfficeAwardsGrid
+        v-if="hasFrontOffice"
         :best-keeper="accolades.best_keeper"
         :biggest-fleece="accolades.biggest_fleece"
         :least-active="accolades.least_active_manager"
@@ -397,18 +399,22 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
         @select-activity="emit('open-activity', $event)"
         @select-taco="emit('open-taco', $event)"
       />
-    </div>
 
-    <!-- 4. Lineup Mismanagement: Worst Manager Week -->
-    <div v-if="accolades.worst_manager_week" id="worst-week" class="scroll-mt-20">
+      <!-- Worst Manager Week -->
       <WorstManagerWeekCard
+        v-if="accolades.worst_manager_week"
         :fumble="accolades.worst_manager_week"
         @select="emit('open-worst-week', accolades.worst_manager_week!)"
       />
     </div>
 
-    <!-- 5. All-League First Team (Positional MVPs — Pure Total Points + Playoff Pts) -->
-    <div v-if="accolades.positional_mvps.length > 0" id="all-league" class="scroll-mt-20">
+    <!-- All-League First Team (Positional MVPs — Dedicated Section at Bottom) -->
+    <div
+      v-if="accolades.positional_mvps.length > 0"
+      id="all-league"
+      class="scroll-mt-20"
+      :class="hasUnifiedAccolades ? 'pt-6 border-t border-slate-800/80' : ''"
+    >
       <PositionalMvpsGrid
         :mvps="accolades.positional_mvps"
         :season-year="accolades.season_year"

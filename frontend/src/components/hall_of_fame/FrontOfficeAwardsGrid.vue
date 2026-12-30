@@ -40,17 +40,7 @@ function formatRecord(m: LeastActiveManagerAccolade): string {
 </script>
 
 <template>
-  <section v-if="visibleCount > 0" class="space-y-3">
-    <div>
-      <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-slate-500">
-        FRONT OFFICE &amp; TRANSACTIONS
-      </span>
-      <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
-        Keepers, Trades &amp; Roster Activity
-      </h3>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+  <div v-if="visibleCount > 0" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
       <!-- 1. BEST KEEPER (Clickable -> PlayerGameLogDrawer) -->
       <article
         v-if="bestKeeper"
@@ -290,6 +280,5 @@ function formatRecord(m: LeastActiveManagerAccolade): string {
         :span-full="visibleCount % 2 === 1"
         @select="emit('select-taco', tacoAward)"
       />
-    </div>
-  </section>
+  </div>
 </template>
