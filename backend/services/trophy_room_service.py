@@ -33,11 +33,13 @@ from backend.models.lineup import WeeklyLineup
 from backend.models.manager import Manager
 from backend.models.matchup import Matchup
 from backend.models.player import Player
+from backend.models.raw_snapshot import RawEspnSnapshot
 from backend.models.season import Season
 from backend.models.team import Team
 from backend.models.trade import Trade
 from backend.models.transaction import Transaction, TransactionItem
 from backend.services.trades.rankings import (
+    STANDARD_POSITIONS,
     _dedupe_lineups_by_week,
     infer_player_position,
 )
@@ -754,26 +756,69 @@ def _compute_best_waiver_pickup(
     player_map: dict[int, Player],
     inferred_pos_map: dict[int, str],
     lineups: list[WeeklyLineup],
+    week_zero_team_players: set[tuple[int, int]],
     transactions: list[Transaction],
     tx_items_by_tx: dict[int, list[TransactionItem]],
     playoff_team_weeks: set[tuple[int, int]],
     draft_picks: list[DraftPick],
     exclude_qb: bool = False,
 ) -> dict[str, Any] | None:
-    """Identify best waiver/free-agent pickup by starter points + playoff bonus."""
+    """Identify best in-season waiver/free-agent pickup by starter points + playoff bonus.
+
+    Excludes preseason/keeper/draft-day roster loads (`week <= 0` / `scoring_period <= 0`)
+    and guards against drafted/Week-0 players receiving a Week 1 commissioner roster-fix
+    `FREE_AGENT` `ADD` unless they were first dropped in-season.
+    """
+    drafted_by_team: set[tuple[int, int]] = {(dp.team_id, dp.player_id) for dp in draft_picks}
+
+    # Track earliest in-season DROP week per player_id so genuinely dropped-and-reclaimed
+    # players still qualify for Best Waiver Pickup.
+    earliest_drop_week: dict[int, int] = {}
+    for tx in transactions:
+        if tx.status != "EXECUTED":
+            continue
+        tx_wk = int(tx.week or tx.scoring_period or 0)
+        if tx_wk <= 0:
+            continue
+        for item in tx_items_by_tx.get(tx.id, []):
+            if item.item_type == "DROP":
+                prev_drop = earliest_drop_week.get(item.player_id)
+                if prev_drop is None or tx_wk < prev_drop:
+                    earliest_drop_week[item.player_id] = tx_wk
+
     acquisitions: dict[tuple[int, int], dict[str, Any]] = {}
 
     for tx in transactions:
         if tx.status != "EXECUTED" or tx.transaction_type not in ("WAIVER", "FREE_AGENT"):
             continue
-        claim_week = max(1, int(tx.week or tx.scoring_period or 1))
+        raw_week = int(tx.week or tx.scoring_period or 0)
+        # Skip preseason / keeper / draft-day roster loads (week == 0 & scoring_period == 0)
+        if raw_week <= 0:
+            continue
+        claim_week = raw_week
         for item in tx_items_by_tx.get(tx.id, []):
             if item.item_type != "ADD":
                 continue
             target_tid = item.to_team_id or tx.team_id
             if not target_tid or target_tid not in team_map:
                 continue
-            key = (target_tid, item.player_id)
+            pid = item.player_id
+            # Guard against drafted/kept or Week-0 opening-roster stars receiving a manual
+            # Week 1 FA roster-fix ADD with no prior in-season DROP.
+            drop_wk = earliest_drop_week.get(pid)
+            was_dropped_before = drop_wk is not None and drop_wk <= claim_week
+            if (target_tid, pid) in drafted_by_team and not was_dropped_before:
+                continue
+            if (
+                claim_week == 1
+                and tx.transaction_type == "FREE_AGENT"
+                and int(tx.bid_amount or 0) == 0
+                and (target_tid, pid) in week_zero_team_players
+                and not was_dropped_before
+            ):
+                continue
+
+            key = (target_tid, pid)
             prev = acquisitions.get(key)
             if prev is None or claim_week < prev["week"]:
                 acquisitions[key] = {
@@ -1034,9 +1079,11 @@ def _compute_least_active_manager(
 
         faab_rem = max(0, min(faab_budget, int(team.faab_remaining or 0)))
         faab_spent = max(0, faab_budget - faab_rem)
-        faab_score = (faab_spent / faab_budget) * 10.0
 
-        activity_score = round((t_count * 5.0) + (w_count * 2.0) + (fa_count * 1.0) + faab_score, 1)
+        activity_score = round(
+            (t_count * 5.0) + (w_count * 2.0) + (fa_count * 1.0) + (faab_spent * 0.1),
+            1,
+        )
         total_moves = t_count + w_count + fa_count
 
         scored_teams.append(
@@ -1065,13 +1112,13 @@ def _compute_least_active_manager(
 
     avg_score = round(sum(s["activity_score"] for s in scored_teams) / len(scored_teams), 1)
     # Sort from least active (#1) to most active (#N):
-    # total_moves asc, faab_spent asc, points_for asc, activity_score asc, team_id asc
+    # weighted activity_score asc, total_moves asc, faab_spent asc, points_for asc, team_id asc
     scored_teams.sort(
         key=lambda s: (
+            s["activity_score"],
             s["total_moves"],
             s["faab_spent"],
             s["points_for"],
-            s["activity_score"],
             s["team_id"],
         )
     )
@@ -1104,8 +1151,7 @@ def _compute_least_active_manager(
     winner = dict(scored_teams[0])
     winner["league_avg_activity_score"] = avg_score
     winner["formula_note"] = (
-        "Ranked by Total Moves (Trades + Waivers + FA Adds), "
-        "tie-broken by FAAB Spent & Points For"
+        "5 pts per Trade · 2 pts per Waiver · 1 pt per FA Add · 0.1 pt per $1 FAAB"
     )
     winner["leaderboard"] = leaderboard
     return winner
@@ -1412,6 +1458,25 @@ def _compute_positional_mvps(
     return results
 
 
+def _official_week_team_score(matchup: Matchup, week: int, team_id: int) -> float:
+    """Return the official matchup score for `(week, team_id)`, supporting multi-week finals."""
+    pbsp = matchup.points_by_scoring_period if isinstance(matchup.points_by_scoring_period, dict) else {}
+    side_key = "home" if team_id == matchup.home_team_id else "away"
+    side_map = pbsp.get(side_key)
+    if isinstance(side_map, dict):
+        val = side_map.get(str(week))
+        if val is None:
+            val = side_map.get(week)
+        if val is not None:
+            try:
+                return round(float(val), 2)
+            except (TypeError, ValueError):
+                pass
+    if team_id == matchup.home_team_id:
+        return round(float(matchup.home_score or 0.0), 2)
+    return round(float(matchup.away_score or 0.0), 2)
+
+
 def _compute_worst_manager_week(
     season: Season,
     team_map: dict[int, Team],
@@ -1453,6 +1518,12 @@ def _compute_worst_manager_week(
             actual_starter_sum = round(
                 sum(float(wl.actual_points or 0.0) for wl in starters_raw), 2
             )
+            official_score = _official_week_team_score(m, m.week, tid)
+            # Integrity guardrail: skip corrupt/incomplete weekly_lineups where starter points
+            # do not reconcile with the official matchup score (e.g., 24.6 vs 128.18).
+            if official_score > 0.0 and abs(actual_starter_sum - official_score) > 2.0:
+                continue
+
             calc_opt, opt_ids = _compute_optimal_lineup(
                 entries, season.roster_slots, player_map, inferred_pos_map
             )
@@ -2007,7 +2078,70 @@ def _compute_avatar_last_airbender(
     return winner_payload
 
 
+def _extract_snapshot_played_map(
+    session: Session,
+    season_year: int,
+    candidate_wk_pids: set[tuple[int, int]],
+) -> dict[tuple[int, int], bool]:
+    """Inspect archived ESPN snapshots for `(week, player_id)` to prove whether a 0-pt starter played.
+
+    Checks ESPN Stat ID `"210"` (Games Played) and non-empty `statSourceId == 0` stat dicts
+    so players who suited up and got injured in-game (`210 >= 1`, even with `0.0` fantasy pts
+    and a post-game `OUT`/`IR` tag) are NEVER falsely flagged as Taco starts.
+    """
+    if not candidate_wk_pids:
+        return {}
+
+    target_pids = {pid for _wk, pid in candidate_wk_pids}
+    played_map: dict[tuple[int, int], bool] = {}
+
+    snaps = (
+        session.query(RawEspnSnapshot)
+        .filter(
+            RawEspnSnapshot.season_year == season_year,
+            RawEspnSnapshot.view_name.in_(["mBoxscore", "mCombined"]),
+        )
+        .all()
+    )
+    for snap in snaps:
+        payload = snap.payload if isinstance(snap.payload, dict) else {}
+        entries_iter: list[dict[str, Any]] = []
+        for t_obj in payload.get("teams") or []:
+            entries_iter.extend((t_obj.get("roster") or {}).get("entries") or [])
+        for m_obj in payload.get("schedule") or []:
+            for side in ("home", "away"):
+                s_obj = m_obj.get(side) or {}
+                for r_key in ("rosterForCurrentScoringPeriod", "rosterForMatchupPeriod"):
+                    entries_iter.extend((s_obj.get(r_key) or {}).get("entries") or [])
+
+        for entry in entries_iter:
+            p_obj = (entry.get("playerPoolEntry") or {}).get("player") or entry.get("player") or {}
+            pid = p_obj.get("id") or entry.get("playerId")
+            if pid not in target_pids:
+                continue
+            for st in p_obj.get("stats") or []:
+                if st.get("statSourceId") != 0:
+                    continue
+                if st.get("statSplitTypeId") not in (None, 1):
+                    continue
+                sp = st.get("scoringPeriodId")
+                if not isinstance(sp, int):
+                    continue
+                key = (sp, int(pid))
+                if key not in candidate_wk_pids:
+                    continue
+                raw_s = st.get("stats") or {}
+                did_play = bool(float(raw_s.get("210") or 0.0) > 0.0 or len(raw_s) > 0)
+                if did_play:
+                    played_map[key] = True
+                elif key not in played_map:
+                    played_map[key] = False
+
+    return played_map
+
+
 def _compute_taco_award(
+    session: Session,
     season: Season,
     teams: list[Team],
     team_map: dict[int, Team],
@@ -2065,6 +2199,7 @@ def _compute_taco_award(
                 "is_playoff": is_playoff,
                 "opp_name": a_team.team_name if a_team else None,
                 "team_score": h_pts,
+                "official_wk_score": _official_week_team_score(m, wk, m.home_team_id),
                 "opp_score": a_pts,
                 "result": h_res,
             }
@@ -2073,6 +2208,7 @@ def _compute_taco_award(
                 "is_playoff": is_playoff,
                 "opp_name": h_team.team_name if h_team else None,
                 "team_score": a_pts,
+                "official_wk_score": _official_week_team_score(m, wk, m.away_team_id),
                 "opp_score": h_pts,
                 "result": a_res,
             }
@@ -2080,28 +2216,62 @@ def _compute_taco_award(
     if not team_week_ctx:
         return None
 
-    # 2. Measure projection coverage & modal starter count across completed team-weeks
-    total_starters = 0
-    starters_with_proj = 0
+    # 2. Filter out corrupt/incomplete team-weeks (where starter actual points fail to reconcile
+    #    with official matchup scores) and measure per-week & per-position projection coverage.
+    valid_team_week_ctx: dict[tuple[int, int], dict[str, Any]] = {}
+    week_total_starters: Counter[int] = Counter()
+    week_proj_starters: Counter[int] = Counter()
+    pos_total_starters: Counter[str] = Counter()
+    pos_proj_starters: Counter[str] = Counter()
     starter_count_hist: Counter[int] = Counter()
+    week_team_starter_counts: dict[int, list[int]] = defaultdict(list)
 
-    for wk, tid in team_week_ctx:
+    for (wk, tid), ctx in team_week_ctx.items():
         entries = lineups_by_week_team.get((wk, tid), [])
-        starters = [wl for wl in entries if wl.is_starter]
-        if not starters:
+        starters_by_pid_scan: dict[int, WeeklyLineup] = {}
+        for wl in entries:
+            if wl.is_starter:
+                starters_by_pid_scan[wl.player_id] = wl
+        if not starters_by_pid_scan:
             continue
-        # Deduplicate per player_id in case of duplicate rows
-        unique_pids = {wl.player_id for wl in starters}
-        starter_count_hist[len(unique_pids)] += 1
-        for wl in starters:
-            total_starters += 1
+        starter_pts_sum = round(
+            sum(float(wl.actual_points or 0.0) for wl in starters_by_pid_scan.values()), 2
+        )
+        official_wk_score = float(ctx.get("official_wk_score") or 0.0)
+        # Integrity guardrail: if weekly_lineups starters don't match official matchup score,
+        # the week's lineup data is incomplete/corrupt -> exclude from Taco Award completely!
+        if official_wk_score > 0.0 and abs(starter_pts_sum - official_wk_score) > 2.0:
+            continue
+
+        valid_team_week_ctx[(wk, tid)] = ctx
+        cnt = len(starters_by_pid_scan)
+        starter_count_hist[cnt] += 1
+        week_team_starter_counts[wk].append(cnt)
+        for pid, wl in starters_by_pid_scan.items():
+            p_obj = player_map.get(pid)
+            pos = inferred_pos_map.get(pid) or _norm_pos(
+                p_obj.default_position if p_obj else wl.slot_position
+            )
+            week_total_starters[wk] += 1
+            pos_total_starters[pos] += 1
             if float(wl.projected_points or 0.0) > 0.0:
-                starters_with_proj += 1
+                week_proj_starters[wk] += 1
+                pos_proj_starters[pos] += 1
 
-    if total_starters == 0:
+    if not valid_team_week_ctx or sum(week_total_starters.values()) == 0:
         return None
+    team_week_ctx = valid_team_week_ctx
 
-    season_has_projections = (starters_with_proj / total_starters) >= 0.50
+    # Require >= 80% projection coverage in that specific week AND >= 75% for that position
+    # before trusting projected_points == 0.0 as a BYE / INACTIVE signal.
+    week_has_projections: dict[int, bool] = {
+        wk: (week_total_starters[wk] > 0 and (week_proj_starters[wk] / week_total_starters[wk]) >= 0.80)
+        for wk in week_total_starters
+    }
+    pos_has_projections: dict[str, bool] = {
+        pos: (pos_total_starters[pos] > 0 and (pos_proj_starters[pos] / pos_total_starters[pos]) >= 0.75)
+        for pos in pos_total_starters
+    }
 
     slots = season.roster_slots or {}
     req_slot_counts: dict[str, int] = {
@@ -2126,6 +2296,31 @@ def _compute_taco_award(
         else modal_starters
     )
 
+    # Guard EMPTY_SLOT against partially-ingested weeks: only enforce EMPTY_SLOT in weeks
+    # where at least 75% of teams (or >= 1 other team in a 2-team league) filled all starter slots.
+    week_has_complete_lineups: dict[int, bool] = {}
+    for wk, counts in week_team_starter_counts.items():
+        if expected_starters <= 0 or not counts:
+            week_has_complete_lineups[wk] = False
+        else:
+            full_teams = sum(1 for c in counts if c >= expected_starters)
+            min_ratio = 0.50 if len(counts) <= 2 else 0.75
+            week_has_complete_lineups[wk] = (full_teams / len(counts)) >= min_ratio
+
+    # Pre-scan 0-pt starters lacking an explicit `games_played` flag against archived ESPN snapshots
+    # so in-game injuries (stat "210" == 1.0) on already-ingested DB rows are NEVER flagged.
+    zero_pt_candidates: set[tuple[int, int]] = set()
+    for wk, tid in team_week_ctx:
+        for wl in lineups_by_week_team.get((wk, tid), []):
+            if wl.is_starter and round(float(wl.actual_points or 0.0), 2) == 0.0:
+                ws = wl.weekly_stats if isinstance(wl.weekly_stats, dict) else {}
+                if ws.get("games_played") is None:
+                    zero_pt_candidates.add((wk, wl.player_id))
+
+    snap_played_map = _extract_snapshot_played_map(
+        session, season.season_year, zero_pt_candidates
+    )
+
     incidents_by_team: dict[int, list[dict[str, Any]]] = defaultdict(list)
     inj_reason_map = {
         "INJURY_RESERVE": ("IR", "On IR"),
@@ -2146,8 +2341,13 @@ def _compute_taco_award(
             continue
 
         # 3a. Empty starter slots (exclude strategic empty slots in matchups the team WON,
-        # e.g., benching a late/MNF starter after clinching victory to protect against negative points)
-        if expected_starters > 0 and len(starters_by_pid) < expected_starters and ctx["result"] != "WIN":
+        # and exclude weeks with incomplete league-wide lineup ingestion)
+        if (
+            expected_starters > 0
+            and week_has_complete_lineups.get(wk, False)
+            and len(starters_by_pid) < expected_starters
+            and ctx["result"] != "WIN"
+        ):
             missing_n = expected_starters - len(starters_by_pid)
             filled_slots: Counter[str] = Counter()
             for wl in starters_by_pid.values():
@@ -2186,7 +2386,8 @@ def _compute_taco_award(
                     }
                 )
 
-        # 3b. OUT / IR / SUSP and BYE / INACTIVE starts
+        # 3b. OUT / IR / SUSP and BYE / INACTIVE starts (ultra-conservative: zero false positives!)
+        wk_has_proj = week_has_projections.get(wk, False)
         for pid, wl in starters_by_pid.items():
             act = round(float(wl.actual_points or 0.0), 2)
             if act != 0.0:
@@ -2196,6 +2397,8 @@ def _compute_taco_award(
             inj_status = str(stats.get("injury_status") or "").strip().upper()
             injured = bool(stats.get("injured", False))
             has_game_started = stats.get("has_game_started")
+            games_played_flag = stats.get("games_played")
+            has_actual_stats_flag = stats.get("has_actual_game_stats")
             has_boxscore = any(
                 float(stats.get(k) or 0.0) != 0.0
                 for k in (
@@ -2207,22 +2410,52 @@ def _compute_taco_award(
                 )
             )
 
-            reason_pair: tuple[str, str] | None = None
-            if inj_status in inj_reason_map and (not season_has_projections or proj == 0.0):
-                reason_pair = inj_reason_map[inj_status]
-            elif season_has_projections and proj == 0.0 and not has_boxscore:
-                if not injured and has_game_started is not True and 5 <= wk <= 14:
-                    reason_pair = ("BYE", "On Bye")
-                else:
-                    reason_pair = ("INACTIVE", "0.0 Proj · DNP")
-
-            if reason_pair is None:
+            # NEVER flag a player who suited up and played snaps (in-game injury or healthy dud!)
+            if games_played_flag is not None and int(games_played_flag) >= 1:
+                continue
+            if has_actual_stats_flag is True or has_boxscore or snap_played_map.get((wk, pid)) is True:
                 continue
 
             player = player_map.get(pid)
             pos = inferred_pos_map.get(pid) or _norm_pos(
                 player.default_position if player else wl.slot_position
             )
+            pos_has_proj = pos_has_projections.get(pos, False)
+
+            # Positive proof the player did NOT suit up in this week's game
+            proven_dnp = (
+                (games_played_flag is not None and int(games_played_flag) == 0)
+                or (snap_played_map.get((wk, pid)) is False)
+                or (has_game_started is False)
+            )
+
+            # NFL D/STs cannot be injured/suspended/inactive; they can ONLY be a Taco start
+            # if started during their NFL bye week (Weeks 5-14) with 0.0 projection.
+            if pos == "D/ST":
+                if 5 <= wk <= 14 and wk_has_proj and pos_has_proj and proj == 0.0:
+                    reason_pair: tuple[str, str] | None = ("BYE", "On Bye")
+                else:
+                    reason_pair = None
+            else:
+                reason_pair = None
+                if inj_status in inj_reason_map:
+                    # Guard against retroactive end-of-season ESPN injury tags on completed seasons:
+                    # require proj == 0.0 when week has projections, AND if week lacks projections
+                    # in a completed season, require positive DNP proof!
+                    if wk_has_proj:
+                        if proj == 0.0:
+                            reason_pair = inj_reason_map[inj_status]
+                    elif proven_dnp or not season.is_completed:
+                        reason_pair = inj_reason_map[inj_status]
+                elif wk_has_proj and pos_has_proj and proj == 0.0:
+                    if not injured and has_game_started is not True and 5 <= wk <= 14:
+                        reason_pair = ("BYE", "On Bye")
+                    elif proven_dnp or injured:
+                        reason_pair = ("INACTIVE", "0.0 Proj · DNP")
+
+            if reason_pair is None:
+                continue
+
             incidents_by_team[tid].append(
                 {
                     "week": wk,
@@ -2502,6 +2735,14 @@ def compute_season_accolades(
         .filter(WeeklyLineup.season_year == season_year, WeeklyLineup.week >= 1)
         .all()
     )
+    week_zero_team_players: set[tuple[int, int]] = {
+        (tid, pid)
+        for tid, pid in (
+            session.query(WeeklyLineup.team_id, WeeklyLineup.player_id)
+            .filter(WeeklyLineup.season_year == season_year, WeeklyLineup.week == 0)
+            .all()
+        )
+    }
     earnings = (
         session.query(EarningsLedger)
         .filter(EarningsLedger.season_year == season_year)
@@ -2550,11 +2791,63 @@ def compute_season_accolades(
         rows_by_player[wl.player_id].append(wl)
         lineups_by_week_team[(wl.week, wl.team_id)].append(wl)
 
-    # Infer true positions once (prevents legacy 'FLEX' QBs from leaking into Non-QB categories)
-    inferred_pos_map: dict[int, str] = {
-        pid: infer_player_position(pid, player_map.get(pid), rows_by_player.get(pid, []))
+    # Infer true positions once using cross-season lineups + ESPN snapshot defaultPositionId
+    # for any legacy 'FLEX' players so backup QBs who rode the bench all year never sneak
+    # into Non-QB Bench Warmer or Non-QB Waiver Top 12 lists.
+    flex_pids = [
+        pid
         for pid in player_ids
-    }
+        if (
+            (player_map.get(pid).default_position or "").strip().upper()
+            if player_map.get(pid)
+            else ""
+        )
+        not in STANDARD_POSITIONS
+    ]
+    cross_season_rows: dict[int, list[WeeklyLineup]] = defaultdict(list)
+    snap_pos_map: dict[int, str] = {}
+    if flex_pids:
+        for wl_cross in (
+            session.query(WeeklyLineup)
+            .filter(WeeklyLineup.player_id.in_(flex_pids))
+            .all()
+        ):
+            cross_season_rows[wl_cross.player_id].append(wl_cross)
+
+        espn_pos_id_map = {1: "QB", 2: "RB", 3: "WR", 4: "TE", 5: "K", 16: "D/ST"}
+        flex_pid_set = set(flex_pids)
+        snaps = (
+            session.query(RawEspnSnapshot)
+            .filter(
+                RawEspnSnapshot.season_year == season_year,
+                RawEspnSnapshot.view_name == "mCombined",
+            )
+            .all()
+        )
+        for snap in snaps:
+            payload = snap.payload if isinstance(snap.payload, dict) else {}
+            for t_obj in payload.get("teams") or []:
+                for entry in (t_obj.get("roster") or {}).get("entries") or []:
+                    p_obj = (entry.get("playerPoolEntry") or {}).get("player") or {}
+                    p_id = p_obj.get("id")
+                    if p_id in flex_pid_set and p_id not in snap_pos_map:
+                        mapped = espn_pos_id_map.get(p_obj.get("defaultPositionId"))
+                        if mapped:
+                            snap_pos_map[p_id] = mapped
+
+    inferred_pos_map: dict[int, str] = {}
+    for pid in player_ids:
+        if pid in snap_pos_map:
+            inferred_pos_map[pid] = snap_pos_map[pid]
+        else:
+            candidate_rows = (
+                cross_season_rows.get(pid) or rows_by_player.get(pid, [])
+                if pid in cross_season_rows
+                else rows_by_player.get(pid, [])
+            )
+            inferred_pos_map[pid] = infer_player_position(
+                pid, player_map.get(pid), candidate_rows
+            )
 
     # Winners bracket playoff (week, team_id) pairs supporting 2-week playoff rounds
     playoff_team_weeks: set[tuple[int, int]] = set()
@@ -2589,6 +2882,7 @@ def compute_season_accolades(
             player_map=player_map,
             inferred_pos_map=inferred_pos_map,
             lineups=lineups,
+            week_zero_team_players=week_zero_team_players,
             transactions=transactions,
             tx_items_by_tx=tx_items_by_tx,
             playoff_team_weeks=playoff_team_weeks,
@@ -2601,6 +2895,7 @@ def compute_season_accolades(
             player_map=player_map,
             inferred_pos_map=inferred_pos_map,
             lineups=lineups,
+            week_zero_team_players=week_zero_team_players,
             transactions=transactions,
             tx_items_by_tx=tx_items_by_tx,
             playoff_team_weeks=playoff_team_weeks,
@@ -2684,6 +2979,7 @@ def compute_season_accolades(
             playoff_team_weeks=playoff_team_weeks,
         ),
         "taco_award": _compute_taco_award(
+            session=session,
             season=season,
             teams=teams,
             team_map=team_map,

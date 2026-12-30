@@ -886,12 +886,37 @@ export interface SeasonAccolades {
   taco_award: TacoAwardAccolade | null;
 }
 
+export interface ChampionshipPendingTeam {
+  team_id: number;
+  team_name: string;
+  team_abbrev: string;
+  manager_id: number;
+  manager_name: string;
+  logo_url: string | null;
+  playoff_seed: number | null;
+  wins: number;
+  losses: number;
+  ties: number;
+  score: number;
+  projected_score: number;
+}
+
+export interface ChampionshipPendingMatchup {
+  season_year: number;
+  week: number;
+  weeks: number[];
+  matchup_id: number | null;
+  team_a: ChampionshipPendingTeam;
+  team_b: ChampionshipPendingTeam;
+}
+
 export interface HallOfFameResponse {
   reigning_champion_year: number;
   selected_season: number | null; // null when ?season=all (All-Time Rafters)
   available_seasons: number[]; // Completed seasons + active season ONLY during championship week
   banners: HallOfFameBanner[];
   featured_champion: FeaturedChampion | null;
+  championship_pending: ChampionshipPendingMatchup | null; // Live Championship Week finalists before banner is hung
   season_accolades: SeasonAccolades | null; // null on ?season=all or active mid-season year
 }
 

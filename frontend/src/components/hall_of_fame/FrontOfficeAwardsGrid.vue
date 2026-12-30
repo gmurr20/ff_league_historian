@@ -9,6 +9,7 @@ import type {
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import PlayerAvatar from '@/components/ui/PlayerAvatar.vue';
 import TacoAwardCard from '@/components/hall_of_fame/TacoAwardCard.vue';
+import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 import { gradeTileClass, positionBadgeClass } from '@/components/trades/tradeUi';
 import { ChevronRight } from 'lucide-vue-next';
 
@@ -62,9 +63,12 @@ function formatRecord(m: LeastActiveManagerAccolade): string {
       >
         <div>
           <header class="flex items-center justify-between gap-2">
-            <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-amber-400">
-              BEST KEEPER · RD {{ bestKeeper.kept_round }} (#{{ bestKeeper.kept_overall_pick }})
-            </span>
+            <div class="flex items-center gap-2 min-w-0">
+              <AccoladeEmblem kind="keeper" size="sm" />
+              <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-amber-400 truncate">
+                BEST KEEPER · RD {{ bestKeeper.kept_round }} (#{{ bestKeeper.kept_overall_pick }})
+              </span>
+            </div>
             <span class="inline-flex items-center gap-0.5 text-[11px] font-mono font-semibold text-slate-400 group-hover:text-amber-300 transition-colors shrink-0">
               <span>Top 12</span>
               <ChevronRight class="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
@@ -129,6 +133,7 @@ function formatRecord(m: LeastActiveManagerAccolade): string {
         <div>
           <header class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
+              <AccoladeEmblem kind="fleece" size="sm" />
               <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-rose-400 truncate">
                 BIGGEST FLEECE{{ biggestFleece.week ? ` · WK ${biggestFleece.week}` : '' }}
               </span>
@@ -218,11 +223,11 @@ function formatRecord(m: LeastActiveManagerAccolade): string {
       >
         <div>
           <header class="flex items-center justify-between gap-2">
-            <div>
-              <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-slate-400 block">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <AccoladeEmblem kind="least_active" size="md" />
+              <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-slate-300 truncate">
                 LEAST ACTIVE MANAGER
               </span>
-              <span class="text-[11px] text-slate-500">Fewest total moves across waivers, FA adds &amp; trades</span>
             </div>
             <span class="inline-flex items-center gap-0.5 text-[11px] font-mono font-semibold text-slate-400 group-hover:text-white transition-colors shrink-0">
               <span>All {{ leastActive.leaderboard?.length || 12 }}</span>

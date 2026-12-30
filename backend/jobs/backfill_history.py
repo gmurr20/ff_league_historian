@@ -336,7 +336,7 @@ def backfill_history(
                 try:
                     sp_payload = espn_client.fetch_league(
                         season_year=year,
-                        views=["mBoxscore", "mTransactions2", "mRoster", "mTeam"],
+                        views=["mBoxscore", "mMatchup", "mMatchupScore", "mTransactions2", "mRoster", "mTeam"],
                         x_fantasy_filter=tx_filter,
                         allow_inaccessible=True,
                         league_id=target_league_id,

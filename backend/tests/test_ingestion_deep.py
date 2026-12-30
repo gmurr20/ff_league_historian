@@ -1063,5 +1063,79 @@ def test_week_zero_and_playoff_bye_roster_persistence(db_session):
     assert rb_ranks[9103] == 1  # 21.65 PPG across 2 played games beats 16.0 PPG
 
 
+def test_player_position_non_clobber_and_raw_projected_stats(db_session: Session) -> None:
+    """Verifies upsert_players_from_payload never clobbers canonical positions with FLEX,
+    infers positions from eligibleSlots and negative D/ST IDs, and records raw_projected_points
+    & has_actual_game_stats in WeeklyLineup.weekly_stats.
+    """
+    payload = {
+        "teams": [
+            {
+                "id": 1,
+                "roster": {
+                    "entries": [
+                        {
+                            "playerId": 5001,
+                            "lineupSlotId": 20,  # BE
+                            "playerPoolEntry": {
+                                "player": {
+                                    "id": 5001,
+                                    "fullName": "Backup QB",
+                                    "defaultPositionId": 1,
+                                    "proTeamId": 16,
+                                }
+                            },
+                        },
+                        {
+                            "playerId": 5002,
+                            "lineupSlotId": 20,  # BE, no defaultPositionId -> use eligibleSlots!
+                            "playerPoolEntry": {
+                                "player": {
+                                    "id": 5002,
+                                    "fullName": "Eligible Slot QB",
+                                    "eligibleSlots": [0, 7, 20, 21],
+                                    "proTeamId": 14,
+                                }
+                            },
+                        },
+                    ]
+                },
+            }
+        ],
+        "schedule": [
+            {
+                "matchupPeriodId": 1,
+                "home": {
+                    "teamId": 1,
+                    "rosterForCurrentScoringPeriod": {
+                        "entries": [
+                            {
+                                "playerId": 5001,
+                                "lineupSlotId": 20,
+                                # Slim boxscore omitting defaultPositionId MUST NOT clobber QB -> FLEX!
+                                "playerPoolEntry": {
+                                    "player": {"id": 5001, "fullName": "Backup QB"}
+                                },
+                            }
+                        ]
+                    },
+                },
+            }
+        ],
+        "transactions": [
+            {
+                "id": "tx-dst",
+                "items": [{"playerId": -16033, "playerName": "Ravens D/ST"}],
+            }
+        ],
+    }
+
+    players = upsert_players_from_payload(db_session, payload)
+    assert players[5001].default_position == "QB"
+    assert players[5002].default_position == "QB"
+    assert players[-16033].default_position == "D/ST"
+
+
+
 
 

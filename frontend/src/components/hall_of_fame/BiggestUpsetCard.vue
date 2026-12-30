@@ -2,6 +2,7 @@
 import type { BiggestUpsetAccolade } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import PlayerAvatar from '@/components/ui/PlayerAvatar.vue';
+import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 import { ChevronRight } from 'lucide-vue-next';
 
 defineProps<{
@@ -24,27 +25,30 @@ const emit = defineEmits<{
   >
     <div class="absolute top-0 inset-x-0 h-[2px] bg-sky-400/70" />
 
-    <!-- Eyebrow Header -->
+    <!-- Eyebrow Header with David's Slingshot Emblem -->
     <header class="flex items-start justify-between gap-2">
-      <div class="min-w-0">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-sky-400">
-            BIGGEST UPSET
-          </span>
-          <span
-            class="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border"
-            :class="
-              upset.is_playoff
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                : 'bg-slate-900 text-slate-300 border-slate-800'
-            "
-          >
-            {{ upset.is_playoff ? `Playoffs · Wk ${upset.week}` : `Week ${upset.week}` }}
-          </span>
+      <div class="flex items-center gap-2.5 min-w-0">
+        <AccoladeEmblem kind="upset" size="md" />
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-sky-400">
+              BIGGEST UPSET
+            </span>
+            <span
+              class="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border"
+              :class="
+                upset.is_playoff
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                  : 'bg-slate-900 text-slate-300 border-slate-800'
+              "
+            >
+              {{ upset.is_playoff ? `Playoffs · Wk ${upset.week}` : `Week ${upset.week}` }}
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">
+            Overcame &minus;{{ upset.projection_deficit.toFixed(1) }} pt projection
+          </p>
         </div>
-        <p class="text-[11px] text-slate-400 mt-0.5">
-          Overcame &minus;{{ upset.projection_deficit.toFixed(1) }} pt projection
-        </p>
       </div>
 
       <span class="inline-flex items-center gap-0.5 text-[11px] font-mono font-semibold text-slate-400 group-hover:text-sky-300 transition-colors shrink-0">

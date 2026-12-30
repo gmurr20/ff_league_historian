@@ -133,21 +133,26 @@ def infer_player_position(
     rec_yds = 0
     receptions = 0
     field_goals = 0
+    has_pass_decimal_fp = False
     for wl in lineups:
         slot = str(wl.slot_position or "").strip().upper()
         if slot in STANDARD_POSITIONS:
             slot_counts[slot] += 1
         stats = wl.weekly_stats if isinstance(wl.weekly_stats, dict) else {}
-        pass_yds += int(stats.get("passing_yards") or 0)
-        rush_yds += int(stats.get("rushing_yards") or 0)
-        rec_yds += int(stats.get("receiving_yards") or 0)
-        receptions += int(stats.get("receptions") or 0)
+        pass_yds += int(stats.get("passing_yards") or stats.get("3") or 0)
+        rush_yds += int(stats.get("rushing_yards") or stats.get("24") or 0)
+        rec_yds += int(stats.get("receiving_yards") or stats.get("42") or 0)
+        receptions += int(stats.get("receptions") or stats.get("53") or 0)
         field_goals += int(stats.get("field_goals") or 0)
+        # 0.04 pts/passing-yard produces hundredths digits 2, 4, 6, 8 (never produced by rush/rec/PPR)
+        pts_val = float(wl.actual_points or 0.0)
+        if pts_val != 0.0 and (round(abs(pts_val) * 100) % 10) not in (0, 5):
+            has_pass_decimal_fp = True
 
     if slot_counts:
         return max(slot_counts.items(), key=lambda x: (x[1], x[0]))[0]
 
-    if pass_yds >= 50:
+    if pass_yds >= 25 or has_pass_decimal_fp:
         return "QB"
     if field_goals > 0 and rush_yds == 0 and rec_yds == 0:
         return "K"

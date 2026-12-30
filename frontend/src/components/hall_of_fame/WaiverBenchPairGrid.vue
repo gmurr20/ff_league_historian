@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { BestWaiverPickupAccolade, BestBenchWarmerAccolade } from '@/types/api';
 import PlayerAvatar from '@/components/ui/PlayerAvatar.vue';
+import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 import { positionBadgeClass } from '@/components/trades/tradeUi';
 import { ChevronRight } from 'lucide-vue-next';
 
@@ -23,11 +24,11 @@ const waiverCards = computed(() => {
     props.bestNonQbWaiver != null &&
     props.bestWaiver.player_id === props.bestNonQbWaiver.player_id;
 
-  if (same && props.bestWaiver) {
+  if (same && props.bestNonQbWaiver) {
     return [
       {
-        data: props.bestWaiver,
-        isNonQb: false,
+        data: props.bestNonQbWaiver,
+        isNonQb: true,
         eyebrow: 'BEST WAIVER · OVERALL & NON-QB',
         spanFull: true,
       },
@@ -65,11 +66,11 @@ const benchCards = computed(() => {
     props.bestNonQbBenchWarmer != null &&
     props.bestBenchWarmer.player_id === props.bestNonQbBenchWarmer.player_id;
 
-  if (same && props.bestBenchWarmer) {
+  if (same && props.bestNonQbBenchWarmer) {
     return [
       {
-        data: props.bestBenchWarmer,
-        isNonQb: false,
+        data: props.bestNonQbBenchWarmer,
+        isNonQb: true,
         eyebrow: 'BENCH WARMER · OVERALL & NON-QB',
         spanFull: true,
       },
@@ -116,18 +117,13 @@ function acqBadge(w: BestWaiverPickupAccolade): string {
   <div class="space-y-6">
     <!-- WAIVER WIRE PAIR: Overall + Non-QB (auto-deduplicated when identical) -->
     <section v-if="waiverCards.length > 0" class="space-y-3">
-      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-1">
-        <div>
-          <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400">
-            WAIVER WIRE ACQUISITIONS
-          </span>
-          <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
-            Best Waiver Pickups
-          </h3>
-        </div>
-        <span class="text-[10.5px] font-mono text-slate-500">
-          Tap for Top 12 rankings &amp; game logs
+      <div>
+        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400">
+          WAIVER WIRE ACQUISITIONS
         </span>
+        <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
+          Best Waiver Pickups
+        </h3>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -144,9 +140,12 @@ function acqBadge(w: BestWaiverPickupAccolade): string {
         >
           <div>
             <header class="flex items-center justify-between gap-2">
-              <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-emerald-400 truncate">
-                {{ item.eyebrow }}
-              </span>
+              <div class="flex items-center gap-2 min-w-0">
+                <AccoladeEmblem kind="waiver" size="sm" />
+                <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-emerald-400 truncate">
+                  {{ item.eyebrow }}
+                </span>
+              </div>
               <span class="inline-flex items-center gap-0.5 text-[11px] font-mono font-semibold text-slate-400 group-hover:text-emerald-300 transition-colors shrink-0">
                 <span>Top 12</span>
                 <ChevronRight class="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
@@ -208,18 +207,13 @@ function acqBadge(w: BestWaiverPickupAccolade): string {
 
     <!-- BENCH WARMER PAIR: Overall + Non-QB (auto-deduplicated when identical) -->
     <section v-if="benchCards.length > 0" class="space-y-3">
-      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-1">
-        <div>
-          <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-amber-400">
-            BENCH PRODUCTION
-          </span>
-          <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
-            Best Bench Warmers
-          </h3>
-        </div>
-        <span class="text-[10.5px] font-mono text-slate-500">
-          Tap for Top 12 rankings &amp; game logs
+      <div>
+        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-amber-400">
+          BENCH PRODUCTION
         </span>
+        <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
+          Best Bench Warmers
+        </h3>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -236,9 +230,12 @@ function acqBadge(w: BestWaiverPickupAccolade): string {
         >
           <div>
             <header class="flex items-center justify-between gap-2">
-              <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-amber-400 truncate">
-                {{ item.eyebrow }}
-              </span>
+              <div class="flex items-center gap-2 min-w-0">
+                <AccoladeEmblem kind="bench" size="sm" />
+                <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-amber-400 truncate">
+                  {{ item.eyebrow }}
+                </span>
+              </div>
               <span class="inline-flex items-center gap-0.5 text-[11px] font-mono font-semibold text-slate-400 group-hover:text-amber-300 transition-colors shrink-0">
                 <span>Top 12</span>
                 <ChevronRight class="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />

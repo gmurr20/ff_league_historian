@@ -29,6 +29,7 @@ from backend.models.lineup import WeeklyLineup
 from backend.models.manager import Manager
 from backend.models.matchup import Matchup
 from backend.models.player import Player
+from backend.models.raw_snapshot import RawEspnSnapshot
 from backend.models.season import Season
 from backend.models.team import Team
 from backend.models.trade import Trade
@@ -354,7 +355,9 @@ def test_all_trophy_room_accolades_and_drilldowns() -> None:
     assert all("Wtd Pts" not in e["primary_label"] for e in waiver_all["leaderboard"])
     assert all(e["default_position"] != "QB" for e in waiver_non_qb["leaderboard"])
 
-    # 3. Least Active Manager -> Charlie Couch + W-L-T record, drops, and full league leaderboard
+    # 3. Least Active Manager -> Charlie Couch + W-L-T record, drops, and weighted activity_score leaderboard
+    # Formula: 5*Trade + 2*Waiver + 1*FA + 0.1*FAAB
+    # Charlie: 0.5 | Bravo: 5+2+1+7.5=15.5 | Alpha: 5+2+0+9.0=16.0 | Delta: 10+2+0+6.0=18.0
     lazy = acc["least_active_manager"]
     assert lazy is not None
     assert lazy["team_name"] == "Charlie Couch"
@@ -369,13 +372,13 @@ def test_all_trophy_room_accolades_and_drilldowns() -> None:
     assert lazy["leaderboard"][0]["rank"] == 1
     assert lazy["leaderboard"][0]["team_name"] == "Charlie Couch"
     assert lazy["leaderboard"][0]["total_moves"] == 0
-    # Sorted by total_moves asc: Charlie (0) < Alpha (2) < Bravo (3, $75) <= Delta (3, $60 -> wait Delta $60 < Bravo $75!)
     assert [e["team_name"] for e in lazy["leaderboard"]] == [
         "Charlie Couch",
+        "Bravo Bombers",
         "Alpha Aces",
         "Delta Dogs",
-        "Bravo Bombers",
     ]
+    assert [e["activity_score"] for e in lazy["leaderboard"]] == [0.5, 15.5, 16.0, 18.0]
     alpha_act = next(e for e in lazy["leaderboard"] if e["team_name"] == "Alpha Aces")
     assert alpha_act["drops"] == 1
     assert alpha_act["wins"] == 11
@@ -564,6 +567,21 @@ def test_championship_week_gate_and_all_time_rafters() -> None:
 
     # 4. Advance 2026 to Championship Week (Week 17) -> 2026 GOES LIVE with is_in_progress=True!
     active_season.current_week = 17
+    t_a.playoff_seed = 2
+    t_a.wins = 10
+    t_a.losses = 4
+    t_b.playoff_seed = 1
+    t_b.wins = 11
+    t_b.losses = 3
+    session.add(
+        Matchup(
+            season_year=2026, week=17, espn_matchup_id=99, matchup_type="WINNERS_BRACKET",
+            home_team_id=10, away_team_id=11,
+            home_score=Decimal("84.50"), away_score=Decimal("91.20"),
+            home_projected=Decimal("124.00"), away_projected=Decimal("131.50"),
+            is_completed=False,
+        )
+    )
     session.commit()
     assert is_season_eligible_for_trophy_room(active_season) is True
 
@@ -573,6 +591,19 @@ def test_championship_week_gate_and_all_time_rafters() -> None:
     assert 2026 in d_live["available_seasons"]
     assert d_live["selected_season"] == 2026  # Defaults to live Championship Week season!
     assert d_live["featured_champion"] is None
+    # Banner Pending Championship Matchup populated with both finalists (Seed #1 first!)
+    cp = d_live["championship_pending"]
+    assert cp is not None
+    assert cp["season_year"] == 2026
+    assert cp["week"] == 17
+    assert cp["weeks"] == [17]
+    assert cp["team_a"]["team_name"] == "Live Bravo"
+    assert cp["team_a"]["playoff_seed"] == 1
+    assert cp["team_a"]["score"] == 91.2
+    assert cp["team_a"]["projected_score"] == 131.5
+    assert cp["team_b"]["team_name"] == "Live Alpha"
+    assert cp["team_b"]["playoff_seed"] == 2
+    assert cp["team_b"]["score"] == 84.5
     assert d_live["season_accolades"] is not None
     assert d_live["season_accolades"]["is_in_progress"] is True
     assert d_live["season_accolades"]["most_bounties"]["team_name"] == "Live Alpha"
@@ -721,18 +752,18 @@ def test_taco_award_detection_and_zero_false_positive_guardrails() -> None:
     ])
     session.flush()
 
-    # Completed matchups Weeks 6 & 7: Sharp Squad beats Taco Town both weeks
+    # Completed matchups Weeks 6 & 7: Sharp Squad beats Taco Town both weeks (scores match starter sums!)
     session.add_all([
         Matchup(
             season_year=2025, week=6, espn_matchup_id=60, matchup_type="REGULAR",
             home_team_id=1, away_team_id=2,
-            home_score=Decimal("50.00"), away_score=Decimal("100.00"),
+            home_score=Decimal("35.00"), away_score=Decimal("45.00"),
             winner_team_id=2, is_completed=True,
         ),
         Matchup(
             season_year=2025, week=7, espn_matchup_id=70, matchup_type="REGULAR",
             home_team_id=1, away_team_id=2,
-            home_score=Decimal("60.00"), away_score=Decimal("110.00"),
+            home_score=Decimal("49.00"), away_score=Decimal("62.00"),
             winner_team_id=2, is_completed=True,
         ),
     ])
@@ -833,3 +864,432 @@ def test_taco_award_projectionless_season_and_clean_zero_incidents() -> None:
     acc = compute_season_accolades(session, 2019)
     assert acc is not None
     assert acc["taco_award"] is None  # Clean season with 0 incidents -> None!
+
+
+def test_waiver_excludes_preseason_week0_and_non_qb_bench_excludes_flex_qbs() -> None:
+    """Regression (#101):
+    1. Preseason/keeper week=0 FA ADD (Malik Nabers bug) & drafted Wk 1 FA ADD with no drop
+       MUST NOT win Best Waiver Pickup.
+    2. Backup QBs stored as default_position='FLEX' who only sat on BE (detected via cross-season
+       QB slot OR 0.04/yd passing decimal fingerprint like 22.44 pts) MUST NOT sneak into
+       Best Non-QB Bench Warmer Top 12.
+    """
+    session, _ = _make_session()
+    session.add_all([
+        Season(
+            season_year=2024, league_id="999", league_name="Test",
+            is_active=False, is_completed=True, regular_season_weeks=14,
+            current_week=17, playoff_team_count=2, faab_budget=100,
+        ),
+        Season(
+            season_year=2025, league_id="999", league_name="Test",
+            is_active=False, is_completed=True, regular_season_weeks=14,
+            current_week=17, playoff_team_count=2, faab_budget=100,
+        ),
+    ])
+    session.add(Manager(id=1, espn_member_id="{M1}", display_name="Mgr 1", is_active=True))
+    session.add_all([
+        Team(id=1, season_year=2024, espn_team_id=1, team_name="T 2024", manager_id=1, points_for=Decimal("1000.00")),
+        Team(id=2, season_year=2025, espn_team_id=1, team_name="T 2025", manager_id=1, points_for=Decimal("1000.00")),
+    ])
+    session.add_all([
+        Player(espn_player_id=901, full_name="Malik Nabers", default_position="WR", pro_team="NYG"),
+        Player(espn_player_id=902, full_name="Drafted Star WR", default_position="WR", pro_team="CIN"),
+        Player(espn_player_id=903, full_name="True Waiver WR", default_position="WR", pro_team="LAR"),
+        # FLEX backup QB #1: sat on BE all 2025, started QB in 2024 (cross-season signal!)
+        Player(espn_player_id=904, full_name="CrossSeason Flex QB", default_position="FLEX", pro_team="MIN"),
+        # FLEX backup QB #2: sat on BE all 2025 with empty weekly_stats, scored 22.44 (0.04/yd pass fingerprint!)
+        Player(espn_player_id=905, full_name="DecimalFp Flex QB", default_position="FLEX", pro_team="SEA"),
+        # Genuine Non-QB Bench Warmer
+        Player(espn_player_id=906, full_name="True Bench WR", default_position="WR", pro_team="GB"),
+    ])
+    session.flush()
+
+    # 902 was drafted by Team 2
+    session.add(DraftPick(season_year=2025, round=1, round_pick=1, overall_pick=1, team_id=2, player_id=902, is_keeper=False))
+
+    # Transactions:
+    # - 901 Malik Nabers: week=0, scoring_period=0 FREE_AGENT ADD (preseason load -> MUST BE EXCLUDED!)
+    # - 902 Drafted Star WR: week=1 FREE_AGENT ADD with NO prior drop -> MUST BE EXCLUDED!
+    # - 903 True Waiver WR: week=2 WAIVER ADD ($12) -> MUST WIN!
+    tx_pre = Transaction(season_year=2025, week=0, scoring_period=0, espn_transaction_id="tx-pre", transaction_type="FREE_AGENT", status="EXECUTED", team_id=2, bid_amount=0)
+    tx_fix = Transaction(season_year=2025, week=1, scoring_period=1, espn_transaction_id="tx-fix", transaction_type="FREE_AGENT", status="EXECUTED", team_id=2, bid_amount=0)
+    tx_real = Transaction(season_year=2025, week=2, scoring_period=2, espn_transaction_id="tx-real", transaction_type="WAIVER", status="EXECUTED", team_id=2, bid_amount=12)
+    session.add_all([tx_pre, tx_fix, tx_real])
+    session.flush()
+    session.add_all([
+        TransactionItem(transaction_id=tx_pre.id, player_id=901, to_team_id=2, item_type="ADD"),
+        TransactionItem(transaction_id=tx_fix.id, player_id=902, to_team_id=2, item_type="ADD"),
+        TransactionItem(transaction_id=tx_real.id, player_id=903, to_team_id=2, item_type="ADD"),
+    ])
+
+    session.add_all([
+        # Cross-season 2024 QB start for 904
+        WeeklyLineup(season_year=2024, week=1, team_id=1, player_id=904, slot_position="QB", is_starter=True, actual_points=Decimal("18.00")),
+        # 2025 starters for waiver check
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=901, slot_position="WR", is_starter=True, actual_points=Decimal("95.00")),
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=902, slot_position="WR", is_starter=True, actual_points=Decimal("85.00")),
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=903, slot_position="WR", is_starter=True, actual_points=Decimal("42.00")),
+        # 2025 bench warmers: both FLEX QBs outscore True Bench WR, but MUST be excluded from Non-QB Bench Warmer!
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=904, slot_position="BE", is_starter=False, actual_points=Decimal("30.00")),
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=905, slot_position="BE", is_starter=False, actual_points=Decimal("22.44")),
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=906, slot_position="BE", is_starter=False, actual_points=Decimal("15.50")),
+    ])
+    session.commit()
+
+    acc = compute_season_accolades(session, 2025)
+    assert acc is not None
+
+    # Best Waiver (overall & non-QB) must ONLY be True Waiver WR (903), NOT Nabers (901) or Drafted Star (902)!
+    waiver = acc["best_non_qb_waiver_pickup"]
+    assert waiver is not None
+    assert waiver["player_id"] == 903
+    assert [e["player_id"] for e in waiver["leaderboard"]] == [903]
+
+    # Best Bench Warmer (overall) has 904 & 905 inferred as QB!
+    bw_all = acc["best_bench_warmer"]
+    assert bw_all is not None
+    assert bw_all["player_id"] == 904
+    assert bw_all["default_position"] == "QB"
+    assert [e["default_position"] for e in bw_all["leaderboard"]] == ["QB", "QB", "WR"]
+
+    # Best Non-QB Bench Warmer strictly excludes BOTH FLEX QBs (904 & 905)!
+    bw_non_qb = acc["best_non_qb_bench_warmer"]
+    assert bw_non_qb is not None
+    assert bw_non_qb["player_id"] == 906
+    assert [e["player_id"] for e in bw_non_qb["leaderboard"]] == [906]
+    assert all(e["default_position"] != "QB" for e in bw_non_qb["leaderboard"])
+
+
+def test_taco_award_excludes_in_game_injuries_and_deep_parser_preserves_projection() -> None:
+    """Regression (#108 Omar Cooper bug):
+    1. `deep_parsers.upsert_weekly_lineups_from_payload` MUST record `games_played=1` and
+       preserve pre-game `projected_points` when a player suited up (`stat 210 == 1.0`),
+       got injured in-game (`actual == 0.0`), and was later marked `OUT`/`IR` on ESPN.
+    2. `_compute_taco_award` MUST exclude in-game injuries via BOTH `weekly_stats["games_played"] >= 1`
+       AND archived `raw_espn_snapshots` (`stat 210 == 1.0`) for pre-existing DB rows!
+    """
+    from backend.jobs.deep_parsers import upsert_weekly_lineups_from_payload
+
+    session, _ = _make_session()
+    season = Season(
+        season_year=2026, league_id="999", league_name="Injury Test League",
+        is_active=False, is_completed=True, regular_season_weeks=14,
+        current_week=17, playoff_team_count=2, faab_budget=100,
+        roster_slots={"QB": 1, "WR": 2},
+    )
+    session.add(season)
+    session.add_all([
+        Manager(id=1, espn_member_id="{M1}", display_name="Greg", is_active=True),
+        Manager(id=2, espn_member_id="{M2}", display_name="Opp", is_active=True),
+    ])
+    t1 = Team(id=1, season_year=2026, espn_team_id=1, team_name="Greg FC", manager_id=1, wins=7, losses=7, points_for=Decimal("1500.00"))
+    t2 = Team(id=2, season_year=2026, espn_team_id=2, team_name="Opp FC", manager_id=2, wins=7, losses=7, points_for=Decimal("1500.00"))
+    session.add_all([t1, t2])
+    session.add_all([
+        Player(espn_player_id=4723820, full_name="Omar Cooper Jr.", default_position="WR", pro_team="NYJ"),
+        Player(espn_player_id=4723821, full_name="PreGame Out WR", default_position="WR", pro_team="MIA"),
+        Player(espn_player_id=4723822, full_name="SnapInGame Hurt WR", default_position="WR", pro_team="LAR"),
+        Player(espn_player_id=4723823, full_name="Healthy QB", default_position="QB", pro_team="BUF"),
+        Player(espn_player_id=4723824, full_name="Opp QB", default_position="QB", pro_team="KC"),
+        Player(espn_player_id=4723825, full_name="Opp WR1", default_position="WR", pro_team="CIN"),
+        Player(espn_player_id=4723826, full_name="Opp WR2", default_position="WR", pro_team="DAL"),
+    ])
+    session.flush()
+    session.add(
+        Matchup(
+            season_year=2026, week=6, espn_matchup_id=60, matchup_type="REGULAR",
+            home_team_id=1, away_team_id=2,
+            home_score=Decimal("22.00"), away_score=Decimal("43.00"),
+            winner_team_id=2, is_completed=True,
+        )
+    )
+
+    # 1. Verify deep_parsers preserves projection & sets games_played=1 for Omar Cooper (210=1.0, OUT post-game)
+    #    while zeroing projection & setting games_played=0 for PreGame Out WR (empty stats={}, OUT pre-game)!
+    boxscore_payload = {
+        "schedule": [
+            {
+                "matchupPeriodId": 6,
+                "home": {
+                    "teamId": 1,
+                    "rosterForCurrentScoringPeriod": {
+                        "entries": [
+                            {
+                                "lineupSlotId": 0,  # QB
+                                "playerId": 4723823,
+                                "playerPoolEntry": {
+                                    "appliedStatTotal": 22.0,
+                                    "player": {
+                                        "id": 4723823,
+                                        "fullName": "Healthy QB",
+                                        "defaultPositionId": 1,
+                                        "injuryStatus": "ACTIVE",
+                                        "stats": [
+                                            {"scoringPeriodId": 6, "statSourceId": 0, "statSplitTypeId": 1, "appliedTotal": 22.0, "stats": {"210": 1.0, "3": 280}},
+                                            {"scoringPeriodId": 6, "statSourceId": 1, "statSplitTypeId": 1, "appliedTotal": 20.5, "stats": {}},
+                                        ],
+                                    },
+                                },
+                            },
+                            {
+                                "lineupSlotId": 4,  # WR - Omar Cooper Jr. (played & got hurt play #1!)
+                                "playerId": 4723820,
+                                "playerPoolEntry": {
+                                    "appliedStatTotal": 0.0,
+                                    "player": {
+                                        "id": 4723820,
+                                        "fullName": "Omar Cooper Jr.",
+                                        "defaultPositionId": 3,
+                                        "injuryStatus": "OUT",
+                                        "injured": True,
+                                        "stats": [
+                                            {"scoringPeriodId": 6, "statSourceId": 0, "statSplitTypeId": 1, "appliedTotal": 0.0, "stats": {"210": 1.0, "156": 1.0}},
+                                            {"scoringPeriodId": 6, "statSourceId": 1, "statSplitTypeId": 1, "appliedTotal": 11.4, "stats": {}},
+                                        ],
+                                    },
+                                },
+                            },
+                            {
+                                "lineupSlotId": 4,  # WR - PreGame Out WR (truly OUT pre-game, stats={})
+                                "playerId": 4723821,
+                                "playerPoolEntry": {
+                                    "appliedStatTotal": 0.0,
+                                    "player": {
+                                        "id": 4723821,
+                                        "fullName": "PreGame Out WR",
+                                        "defaultPositionId": 3,
+                                        "injuryStatus": "OUT",
+                                        "injured": True,
+                                        "stats": [
+                                            {"scoringPeriodId": 6, "statSourceId": 0, "statSplitTypeId": 1, "appliedTotal": 0.0, "stats": {}},
+                                            {"scoringPeriodId": 6, "statSourceId": 1, "statSplitTypeId": 1, "appliedTotal": 9.8, "stats": {}},
+                                        ],
+                                    },
+                                },
+                            },
+                        ]
+                    },
+                },
+                "away": {"teamId": 2, "rosterForCurrentScoringPeriod": {"entries": []}},
+            }
+        ]
+    }
+    upsert_weekly_lineups_from_payload(session, season, boxscore_payload, {1: t1, 2: t2}, weeks=[6])
+
+    omar_wl = session.query(WeeklyLineup).filter_by(season_year=2026, week=6, player_id=4723820).one()
+    preout_wl = session.query(WeeklyLineup).filter_by(season_year=2026, week=6, player_id=4723821).one()
+    assert float(omar_wl.projected_points) == 11.4  # Preserved! NOT wiped to 0.0!
+    assert omar_wl.weekly_stats["games_played"] == 1
+    assert float(preout_wl.projected_points) == 0.0  # Zeroed because truly OUT pre-game!
+    assert preout_wl.weekly_stats["games_played"] == 0
+
+    # 2. Also test legacy pre-fix DB row (proj wiped to 0.0 & no games_played key) rescued by raw_espn_snapshots!
+    session.add_all([
+        WeeklyLineup(season_year=2026, week=6, team_id=2, player_id=4723824, slot_position="QB", is_starter=True, actual_points=Decimal("25.00"), projected_points=Decimal("20.00")),
+        WeeklyLineup(season_year=2026, week=6, team_id=2, player_id=4723825, slot_position="WR", is_starter=True, actual_points=Decimal("18.00"), projected_points=Decimal("15.00")),
+        # Simulated old-parser row: proj wiped to 0.0, injury_status=INJURY_RESERVE, NO games_played key
+        WeeklyLineup(season_year=2026, week=6, team_id=2, player_id=4723822, slot_position="WR", is_starter=True, actual_points=Decimal("0.00"), projected_points=Decimal("0.00"), weekly_stats={"injury_status": "INJURY_RESERVE", "injured": True}),
+        RawEspnSnapshot(
+            season_year=2026,
+            view_name="mBoxscore",
+            scoring_period=6,
+            payload={
+                "teams": [
+                    {
+                        "id": 2,
+                        "roster": {
+                            "entries": [
+                                {
+                                    "playerId": 4723822,
+                                    "playerPoolEntry": {
+                                        "player": {
+                                            "id": 4723822,
+                                            "stats": [
+                                                {"scoringPeriodId": 6, "statSourceId": 0, "statSplitTypeId": 1, "appliedTotal": 0.0, "stats": {"210": 1.0}}
+                                            ],
+                                        }
+                                    },
+                                }
+                            ]
+                        },
+                    }
+                ]
+            },
+        ),
+    ])
+    session.commit()
+
+    acc = compute_season_accolades(session, 2026)
+    assert acc is not None
+    taco = acc["taco_award"]
+    assert taco is not None
+    # ONLY PreGame Out WR (4723821) is flagged — Omar Cooper Jr. AND SnapInGame Hurt WR are BOTH excluded!
+    assert taco["team_name"] == "Greg FC"
+    assert taco["total_incidents"] == 1
+    assert [i["player_name"] for i in taco["incidents"]] == ["PreGame Out WR"]
+    opp_entry = next(e for e in taco["leaderboard"] if e["team_name"] == "Opp FC")
+    assert opp_entry["total_incidents"] == 0
+
+
+def test_taco_award_historical_2025_false_positive_guards() -> None:
+    """Regression (#117):
+    1. A historical week with missing projections (<80% of starters projected) MUST NOT trigger
+       proj==0 Taco flags or retroactive end-of-season OUT/IR tags without DNP proof.
+    2. An NFL D/ST scoring 0.0 outside bye weeks (Weeks 1-4, 15-18) is NEVER flagged.
+    3. A healthy unprojected depth WR (proj=0, act=0, has_game_started=True, injured=False)
+       is NOT flagged as INACTIVE without positive DNP proof.
+    4. A partially-scraped week where <75% of teams have full starters skips EMPTY_SLOT.
+    """
+    session, _ = _make_session()
+    season = Season(
+        season_year=2025, league_id="999", league_name="Historical 2025",
+        is_active=False, is_completed=True, regular_season_weeks=14,
+        current_week=17, playoff_team_count=4, faab_budget=100,
+        roster_slots={"QB": 1, "WR": 1, "D/ST": 1},  # 3 required starters
+    )
+    session.add(season)
+    session.add_all([
+        Manager(id=i, espn_member_id=f"{{M{i}}}", display_name=f"Mgr {i}", is_active=True)
+        for i in range(1, 5)
+    ])
+    session.add_all([
+        Team(id=i, season_year=2025, espn_team_id=i, team_name=f"Team {i}", manager_id=i, points_for=Decimal("1000.00"))
+        for i in range(1, 5)
+    ])
+    session.add_all([
+        Player(espn_player_id=10, full_name="QB 1", default_position="QB", pro_team="BUF"),
+        Player(espn_player_id=11, full_name="WR RetroOut", default_position="WR", pro_team="NYJ"),
+        Player(espn_player_id=-16001, full_name="Falcons D/ST", default_position="D/ST", pro_team="ATL"),
+        Player(espn_player_id=12, full_name="QB 2", default_position="QB", pro_team="KC"),
+        Player(espn_player_id=13, full_name="WR Depth", default_position="WR", pro_team="LAR"),
+        Player(espn_player_id=-16002, full_name="Bills D/ST", default_position="D/ST", pro_team="BUF"),
+        Player(espn_player_id=14, full_name="QB 3", default_position="QB", pro_team="PHI"),
+        Player(espn_player_id=15, full_name="WR 3", default_position="WR", pro_team="DAL"),
+        Player(espn_player_id=-16003, full_name="Bears D/ST", default_position="D/ST", pro_team="CHI"),
+        Player(espn_player_id=16, full_name="QB 4", default_position="QB", pro_team="SF"),
+        Player(espn_player_id=17, full_name="WR 4", default_position="WR", pro_team="MIA"),
+        Player(espn_player_id=-16004, full_name="Bengals D/ST", default_position="D/ST", pro_team="CIN"),
+    ])
+    session.flush()
+    session.add_all([
+        # Week 1: Complete projections (for most) EXCEPT Falcons D/ST has proj=0, act=0 (non-bye Wk 1 -> MUST NOT flag!)
+        # AND WR Depth has proj=0, act=0, has_game_started=True, injured=False -> MUST NOT flag!
+        Matchup(season_year=2025, week=1, espn_matchup_id=1, matchup_type="REGULAR", home_team_id=1, away_team_id=2, home_score=Decimal("32"), away_score=Decimal("30"), winner_team_id=1, is_completed=True),
+        Matchup(season_year=2025, week=1, espn_matchup_id=2, matchup_type="REGULAR", home_team_id=3, away_team_id=4, home_score=Decimal("39"), away_score=Decimal("49"), winner_team_id=4, is_completed=True),
+        # Week 2: Missing projections (0% projected!) + only 2/4 teams have 3 starters (partially scraped -> skip EMPTY_SLOT!)
+        # + WR RetroOut has stale end-of-season OUT with no DNP proof -> MUST NOT flag!
+        Matchup(season_year=2025, week=2, espn_matchup_id=3, matchup_type="REGULAR", home_team_id=1, away_team_id=2, home_score=Decimal("20"), away_score=Decimal("40"), winner_team_id=2, is_completed=True),
+        Matchup(season_year=2025, week=2, espn_matchup_id=4, matchup_type="REGULAR", home_team_id=3, away_team_id=4, home_score=Decimal("33"), away_score=Decimal("49"), winner_team_id=4, is_completed=True),
+    ])
+    session.add_all([
+        # Week 1 (all 4 teams have 3 starters; 10/12 projected = 83.3% >= 80%)
+        WeeklyLineup(season_year=2025, week=1, team_id=1, player_id=10, slot_position="QB", is_starter=True, actual_points=Decimal("20"), projected_points=Decimal("19")),
+        WeeklyLineup(season_year=2025, week=1, team_id=1, player_id=11, slot_position="WR", is_starter=True, actual_points=Decimal("12"), projected_points=Decimal("12")),
+        WeeklyLineup(season_year=2025, week=1, team_id=1, player_id=-16001, slot_position="D/ST", is_starter=True, actual_points=Decimal("0"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=1, team_id=2, player_id=12, slot_position="QB", is_starter=True, actual_points=Decimal("22"), projected_points=Decimal("20")),
+        WeeklyLineup(season_year=2025, week=1, team_id=2, player_id=13, slot_position="WR", is_starter=True, actual_points=Decimal("0"), projected_points=Decimal("0"), weekly_stats={"has_game_started": True, "injured": False}),
+        WeeklyLineup(season_year=2025, week=1, team_id=2, player_id=-16002, slot_position="D/ST", is_starter=True, actual_points=Decimal("8"), projected_points=Decimal("7")),
+        WeeklyLineup(season_year=2025, week=1, team_id=3, player_id=14, slot_position="QB", is_starter=True, actual_points=Decimal("18"), projected_points=Decimal("18")),
+        WeeklyLineup(season_year=2025, week=1, team_id=3, player_id=15, slot_position="WR", is_starter=True, actual_points=Decimal("15"), projected_points=Decimal("14")),
+        WeeklyLineup(season_year=2025, week=1, team_id=3, player_id=-16003, slot_position="D/ST", is_starter=True, actual_points=Decimal("6"), projected_points=Decimal("7")),
+        WeeklyLineup(season_year=2025, week=1, team_id=4, player_id=16, slot_position="QB", is_starter=True, actual_points=Decimal("24"), projected_points=Decimal("21")),
+        WeeklyLineup(season_year=2025, week=1, team_id=4, player_id=17, slot_position="WR", is_starter=True, actual_points=Decimal("16"), projected_points=Decimal("13")),
+        WeeklyLineup(season_year=2025, week=1, team_id=4, player_id=-16004, slot_position="D/ST", is_starter=True, actual_points=Decimal("9"), projected_points=Decimal("7")),
+        # Week 2 (0% projected, Teams 1 & 3 only have 2/3 starters -> 50% < 75% complete -> skip EMPTY_SLOT!)
+        WeeklyLineup(season_year=2025, week=2, team_id=1, player_id=10, slot_position="QB", is_starter=True, actual_points=Decimal("20"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=2, team_id=1, player_id=11, slot_position="WR", is_starter=True, actual_points=Decimal("0"), projected_points=Decimal("0"), weekly_stats={"injury_status": "OUT"}),
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=12, slot_position="QB", is_starter=True, actual_points=Decimal("22"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=13, slot_position="WR", is_starter=True, actual_points=Decimal("10"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=2, team_id=2, player_id=-16002, slot_position="D/ST", is_starter=True, actual_points=Decimal("8"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=2, team_id=3, player_id=14, slot_position="QB", is_starter=True, actual_points=Decimal("18"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=2, team_id=3, player_id=15, slot_position="WR", is_starter=True, actual_points=Decimal("15"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=2, team_id=4, player_id=16, slot_position="QB", is_starter=True, actual_points=Decimal("24"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=2, team_id=4, player_id=17, slot_position="WR", is_starter=True, actual_points=Decimal("16"), projected_points=Decimal("0")),
+        WeeklyLineup(season_year=2025, week=2, team_id=4, player_id=-16004, slot_position="D/ST", is_starter=True, actual_points=Decimal("9"), projected_points=Decimal("0")),
+    ])
+    session.commit()
+
+    acc = compute_season_accolades(session, 2025)
+    assert acc is not None
+    assert acc["taco_award"] is None  # ZERO false positives across all 4 historical failure modes!
+
+
+def test_corrupt_weekly_lineups_mismatch_excluded_from_worst_week_and_taco() -> None:
+    """Regression (#119 Gibbs & Tonic 24.6 vs 128.18 bug):
+    1. When weekly_lineups starters sum to 24.6 while official matchup score is 128.18,
+       BOTH Worst Manager Week AND Taco Award MUST skip that corrupt team-week!
+    2. `deep_parsers.upsert_weekly_lineups_from_payload` MUST NOT stamp an end-of-season
+       `teams[].roster` (scoringPeriodId=17) onto an earlier week (weeks=[8])!
+    """
+    from backend.jobs.deep_parsers import upsert_weekly_lineups_from_payload
+
+    session, _ = _make_session()
+    season = Season(
+        season_year=2025, league_id="999", league_name="Integrity League",
+        is_active=False, is_completed=True, regular_season_weeks=14,
+        current_week=17, playoff_team_count=4, faab_budget=100,
+        roster_slots={"QB": 1, "RB": 1, "WR": 1},
+    )
+    session.add(season)
+    session.add_all([
+        Manager(id=1, espn_member_id="{M1}", display_name="Gibbs", is_active=True),
+        Manager(id=2, espn_member_id="{M2}", display_name="Mike", is_active=True),
+    ])
+    t1 = Team(id=1, season_year=2025, espn_team_id=1, team_name="Gibbs and Tonic", manager_id=1, points_for=Decimal("1500.00"))
+    t2 = Team(id=2, season_year=2025, espn_team_id=2, team_name="Mike's Misfits", manager_id=2, points_for=Decimal("1400.00"))
+    session.add_all([t1, t2])
+    session.add_all([
+        Player(espn_player_id=701, full_name="QB Starter", default_position="QB", pro_team="BUF"),
+        Player(espn_player_id=702, full_name="RB Zeroed", default_position="RB", pro_team="DET"),
+        Player(espn_player_id=703, full_name="WR Zeroed", default_position="WR", pro_team="CIN"),
+        Player(espn_player_id=704, full_name="Bench Boom", default_position="RB", pro_team="SF"),
+    ])
+    session.flush()
+
+    # Official matchup: Gibbs and Tonic WON 128.18 - 114.26!
+    session.add(
+        Matchup(
+            season_year=2025, week=8, espn_matchup_id=88, matchup_type="REGULAR",
+            home_team_id=1, away_team_id=2,
+            home_score=Decimal("128.18"), away_score=Decimal("114.26"),
+            winner_team_id=1, is_completed=True,
+        )
+    )
+    # Corrupt weekly_lineups: starters only sum to 24.60 (while bench has 50.0 -> fake Worst Week & fake Taco!)
+    session.add_all([
+        WeeklyLineup(season_year=2025, week=8, team_id=1, player_id=701, slot_position="QB", is_starter=True, actual_points=Decimal("24.60"), projected_points=Decimal("20.00")),
+        WeeklyLineup(season_year=2025, week=8, team_id=1, player_id=702, slot_position="RB", is_starter=True, actual_points=Decimal("0.00"), projected_points=Decimal("0.00"), weekly_stats={"injury_status": "OUT"}),
+        WeeklyLineup(season_year=2025, week=8, team_id=1, player_id=703, slot_position="WR", is_starter=True, actual_points=Decimal("0.00"), projected_points=Decimal("0.00")),
+        WeeklyLineup(season_year=2025, week=8, team_id=1, player_id=704, slot_position="BE", is_starter=False, actual_points=Decimal("50.00"), projected_points=Decimal("15.00")),
+    ])
+    session.commit()
+
+    acc = compute_season_accolades(session, 2025)
+    assert acc is not None
+    assert acc["worst_manager_week"] is None  # Corrupt 24.6 vs 128.18 week MUST be rejected!
+    assert acc["taco_award"] is None  # Corrupt 24.6 vs 128.18 week MUST be rejected!
+
+    # Also verify deep_parsers refuses to stamp scoringPeriodId=17 teams[].roster into weeks=[9]
+    stale_history_payload = {
+        "scoringPeriodId": 17,
+        "schedule": [],
+        "teams": [
+            {
+                "id": 1,
+                "roster": {
+                    "entries": [
+                        {
+                            "playerId": 701,
+                            "lineupSlotId": 0,
+                            "playerPoolEntry": {"appliedStatTotal": 300.0, "player": {"id": 701, "fullName": "QB Starter", "defaultPositionId": 1}},
+                        }
+                    ]
+                },
+            }
+        ],
+    }
+    written = upsert_weekly_lineups_from_payload(
+        session, season, stale_history_payload, {1: t1, 2: t2}, weeks=[9]
+    )
+    assert written == []

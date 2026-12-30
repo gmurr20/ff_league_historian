@@ -8,6 +8,7 @@ import type {
 } from '@/types/api';
 import SwipeDrawer from '@/components/ui/SwipeDrawer.vue';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
+import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -77,7 +78,7 @@ function formatRecord(w: number, l: number, t: number): string {
     <template #header>
       <!-- Bounties Header -->
       <div v-if="mode === 'bounties' && bounties" class="flex items-center gap-3 min-w-0">
-        <TeamAvatar :src="bounties.logo_url" :name="bounties.team_name" size="md" rounded="lg" />
+        <AccoladeEmblem kind="bounties" size="md" />
         <div class="min-w-0">
           <div class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400">
             MOST BOUNTIES · {{ seasonYear }}
@@ -110,16 +111,16 @@ function formatRecord(w: number, l: number, t: number): string {
       </div>
 
       <!-- League Activity Header -->
-      <div v-else-if="mode === 'activity' && leastActive" class="min-w-0">
-        <div class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-slate-400">
-          LEAGUE ROSTER ACTIVITY · {{ seasonYear }}
+      <div v-else-if="mode === 'activity' && leastActive" class="flex items-center gap-2.5 min-w-0">
+        <AccoladeEmblem kind="least_active" size="md" />
+        <div class="min-w-0">
+          <div class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-slate-400">
+            LEAGUE ROSTER ACTIVITY · {{ seasonYear }}
+          </div>
+          <h2 class="text-base font-black text-white tracking-tight mt-0.5 truncate">
+            Manager Activity Rankings
+          </h2>
         </div>
-        <h2 class="text-base font-black text-white tracking-tight mt-0.5">
-          Manager Activity Rankings
-        </h2>
-        <p class="text-xs text-slate-400">
-          Moves, FAAB spend &amp; season record
-        </p>
       </div>
     </template>
 
@@ -287,12 +288,12 @@ function formatRecord(w: number, l: number, t: number): string {
 
     <!-- MODE 3: FULL LEAGUE MANAGER ACTIVITY RANKINGS -->
     <div v-else-if="mode === 'activity' && leastActive" class="space-y-4 pb-8">
-      <!-- Transparent Ranking Explanation -->
+      <!-- Transparent Weighted Formula Explanation -->
       <div class="rounded-xl bg-[#0c111d] border border-slate-800/90 px-3.5 py-2.5 text-[11px] text-slate-400 leading-relaxed">
         <span class="font-mono font-bold uppercase tracking-wider text-slate-300 text-[10px] block mb-0.5">
           How Activity Is Ranked
         </span>
-        Ranked by <strong class="text-slate-200">Total Moves</strong> (waiver claims + free-agent adds + completed trades), with <strong class="text-slate-200">FAAB spent</strong> and <strong class="text-slate-200">Points For</strong> as tie-breakers.
+        <strong class="text-slate-200">5 pts</strong> per Trade · <strong class="text-slate-200">2 pts</strong> per Waiver · <strong class="text-slate-200">1 pt</strong> per FA Add · <strong class="text-slate-200">0.1 pt</strong> per $1 FAAB spent.
       </div>
 
       <!-- Least Active <-> Most Active Toggle (44px touch targets) -->
@@ -316,19 +317,19 @@ function formatRecord(w: number, l: number, t: number): string {
       </div>
 
       <section class="rounded-xl border border-slate-800 bg-[#0c111d] overflow-hidden">
-        <div class="px-3 sm:px-3.5 py-2 bg-slate-900/80 border-b border-slate-800 grid grid-cols-[20px_1fr_48px_46px] sm:grid-cols-[28px_1fr_92px_68px_64px] gap-2 text-[9.5px] font-mono uppercase text-slate-500">
+        <div class="px-3 sm:px-3.5 py-2 bg-slate-900/80 border-b border-slate-800 grid grid-cols-[20px_1fr_50px_66px] sm:grid-cols-[28px_1fr_92px_68px_82px] gap-2 text-[9.5px] font-mono uppercase text-slate-500">
           <span>#</span>
           <span>Franchise &amp; Record</span>
-          <span class="hidden sm:block text-right">W / FA / Tr</span>
+          <span class="hidden sm:block text-right">Tr / W / FA</span>
           <span class="text-right">FAAB</span>
-          <span class="text-right">Moves</span>
+          <span class="text-right">Activity</span>
         </div>
 
         <div v-if="activityRows.length > 0" class="divide-y divide-slate-800/60">
           <div
             v-for="(row, idx) in activityRows"
             :key="row.manager_id"
-            class="px-3 sm:px-3.5 py-2.5 grid grid-cols-[20px_1fr_48px_46px] sm:grid-cols-[28px_1fr_92px_68px_64px] items-center gap-2 text-xs font-mono tabular-nums"
+            class="px-3 sm:px-3.5 py-2.5 grid grid-cols-[20px_1fr_50px_66px] sm:grid-cols-[28px_1fr_92px_68px_82px] items-center gap-2 text-xs font-mono tabular-nums"
             :class="idx === 0 ? 'bg-slate-900/50' : ''"
           >
             <span class="font-bold" :class="idx === 0 ? 'text-amber-300' : 'text-slate-500'">
@@ -349,32 +350,29 @@ function formatRecord(w: number, l: number, t: number): string {
                 </div>
                 <div class="text-[10.5px] text-slate-400 truncate mt-0.5">
                   <span class="font-sans">{{ row.manager_name }}</span>
-                  <span class="text-slate-500"> · {{ row.points_for.toFixed(1) }} PF</span>
+                  <span class="text-slate-500"> · {{ formatRecord(row.wins, row.losses, row.ties) }}</span>
+                  <span v-if="row.final_standing != null" class="text-slate-500"> (#{{ row.final_standing }})</span>
                 </div>
-                <div class="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                  <span class="text-slate-200 font-bold">
-                    {{ formatRecord(row.wins, row.losses, row.ties) }}<span v-if="row.final_standing != null" class="text-slate-500 font-normal"> (#{{ row.final_standing }})</span>
-                  </span>
-                  <span class="sm:hidden text-slate-600">·</span>
-                  <span class="sm:hidden text-slate-500">
-                    {{ row.waiver_claims }}W · {{ row.free_agent_adds }}FA · {{ row.trades_completed }}Tr
-                  </span>
+                <div class="sm:hidden text-[10px] text-slate-500 mt-0.5 whitespace-nowrap">
+                  {{ row.trades_completed }}Tr · {{ row.waiver_claims }}W · {{ row.free_agent_adds }}FA
                 </div>
               </div>
             </div>
 
-            <span class="hidden sm:block text-right text-[11px] text-slate-400">
-              {{ row.waiver_claims }} / {{ row.free_agent_adds }} / {{ row.trades_completed }}
+            <span class="hidden sm:block text-right text-[11px] text-slate-400 whitespace-nowrap">
+              {{ row.trades_completed }} / {{ row.waiver_claims }} / {{ row.free_agent_adds }}
             </span>
 
             <div class="text-right leading-tight">
-              <div class="text-xs font-bold text-amber-300">${{ row.faab_spent }}</div>
-              <div class="text-[9.5px] text-slate-500">${{ row.faab_remaining }} left</div>
+              <div class="text-xs font-bold text-amber-300 whitespace-nowrap">${{ row.faab_spent }}</div>
+              <div class="text-[9.5px] text-slate-500 whitespace-nowrap">${{ row.faab_remaining }} left</div>
             </div>
 
             <div class="text-right leading-tight">
-              <div class="text-sm font-black text-white">{{ row.total_moves }}</div>
-              <div class="text-[9.5px] text-slate-500">moves</div>
+              <div class="text-xs sm:text-sm font-black text-white whitespace-nowrap">
+                {{ (row.activity_score ?? 0).toFixed(1) }}<span class="text-[9px] font-semibold text-slate-400 ml-0.5">pts</span>
+              </div>
+              <div class="text-[9.5px] text-slate-500 whitespace-nowrap">{{ row.total_moves }} moves</div>
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { TacoAwardAccolade, TacoIncident } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
+import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 import { ChevronRight } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -52,16 +53,10 @@ const incidentPreview = computed<string>(() => {
     <div class="absolute top-0 inset-x-0 h-[2px] bg-amber-400/75" />
 
     <div>
-      <!-- Header with subtle taco medallion -->
+      <!-- Header with crisp illustrated Taco emblem -->
       <header class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <span
-            class="w-9 h-9 rounded-full bg-slate-900 border border-amber-500/40 flex items-center justify-center text-lg shrink-0 select-none"
-            role="img"
-            aria-label="Taco"
-          >
-            🌮
-          </span>
+          <AccoladeEmblem kind="taco" size="md" />
           <div class="min-w-0">
             <span class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-amber-400 block">
               THE TACO AWARD

@@ -13,6 +13,7 @@ import type {
   LeastActiveManagerAccolade,
   AvatarVanishAccolade,
   TacoAwardAccolade,
+  WorstManagerWeekAccolade,
   AccoladeLeaderboardEntry,
   AvatarVanishLeaderboardEntry,
   TradeDetail,
@@ -39,6 +40,7 @@ const emit = defineEmits<{
   (e: 'open-points', pointsFor: MostPointsForAccolade): void;
   (e: 'open-activity', leastActive: LeastActiveManagerAccolade): void;
   (e: 'open-taco', taco: TacoAwardAccolade): void;
+  (e: 'open-worst-week', fumble: WorstManagerWeekAccolade): void;
   (e: 'open-upset', upset: BiggestUpsetAccolade): void;
   (e: 'open-player', payload: PlayerLogDrawerPayload): void;
   (e: 'open-trade', trade: TradeDetail): void;
@@ -324,18 +326,13 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
 <template>
   <section v-if="hasAnyAccolades" id="trophy-accolades" class="space-y-8 scroll-mt-20">
     <!-- Section Title Bar -->
-    <div class="flex flex-wrap items-end justify-between gap-2 pb-3 border-b border-slate-800/80">
-      <div>
-        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400 block">
-          SEASON ALMANAC
-        </span>
-        <h2 class="text-lg sm:text-xl font-black text-white tracking-tight mt-0.5">
-          {{ accolades.season_year }} League Accolades
-        </h2>
-      </div>
-      <span class="text-[11px] font-mono text-slate-500">
-        Tap any plaque for Top 12 rankings &amp; logs
+    <div class="pb-3 border-b border-slate-800/80">
+      <span class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400 block">
+        SEASON ALMANAC
       </span>
+      <h2 class="text-lg sm:text-xl font-black text-white tracking-tight mt-0.5">
+        {{ accolades.season_year }} League Accolades
+      </h2>
     </div>
 
     <!-- 1. Season Honors: Lamar Jackson Award (Most PF) + Most Bounties + Biggest Upset + Avatar Vanish -->
@@ -413,7 +410,10 @@ function handleSelectFleece(fleece: BiggestFleeceAccolade) {
 
     <!-- 5. Lineup Mismanagement: Worst Manager Week -->
     <div v-if="accolades.worst_manager_week" id="worst-week" class="scroll-mt-20">
-      <WorstManagerWeekCard :fumble="accolades.worst_manager_week" />
+      <WorstManagerWeekCard
+        :fumble="accolades.worst_manager_week"
+        @select="emit('open-worst-week', accolades.worst_manager_week!)"
+      />
     </div>
   </section>
 </template>

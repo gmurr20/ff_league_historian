@@ -8,7 +8,9 @@ import type {
   MostPointsForAccolade,
   LeastActiveManagerAccolade,
   TacoAwardAccolade,
+  WorstManagerWeekAccolade,
   BiggestUpsetAccolade,
+  ChampionshipPendingTeam,
   TradeDetail,
 } from '@/types/api';
 import ChampionshipBanners from '@/components/hall_of_fame/ChampionshipBanners.vue';
@@ -20,10 +22,12 @@ import PlayerGameLogDrawer, {
 } from '@/components/hall_of_fame/PlayerGameLogDrawer.vue';
 import TeamAccoladeDrawer from '@/components/hall_of_fame/TeamAccoladeDrawer.vue';
 import TacoAwardDrawer from '@/components/hall_of_fame/TacoAwardDrawer.vue';
+import WorstWeekLineupDrawer from '@/components/hall_of_fame/WorstWeekLineupDrawer.vue';
 import TradeAutopsyDrawer from '@/components/trades/TradeAutopsyDrawer.vue';
+import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import LoadingState from '@/components/ui/LoadingState.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
-import { RefreshCw, AlertCircle, CalendarClock } from 'lucide-vue-next';
+import { RefreshCw, AlertCircle, CalendarClock, Trophy } from 'lucide-vue-next';
 
 const { selectedSeason: globalSelectedSeason, setSelectedSeason } = useLeagueMeta();
 
@@ -49,6 +53,9 @@ const activeFleeceTrade = ref<TradeDetail | null>(null);
 
 const tacoDrawerOpen = ref(false);
 const activeTaco = ref<TacoAwardAccolade | null>(null);
+
+const worstWeekDrawerOpen = ref(false);
+const activeWorstWeek = ref<WorstManagerWeekAccolade | null>(null);
 
 const isAllTime = computed(() => globalSelectedSeason.value === null);
 
@@ -122,6 +129,22 @@ function openTacoDrawer(taco: TacoAwardAccolade): void {
   tacoDrawerOpen.value = true;
 }
 
+function openWorstWeekDrawer(fumble: WorstManagerWeekAccolade): void {
+  activeWorstWeek.value = fumble;
+  worstWeekDrawerOpen.value = true;
+}
+
+function formatPendingRecord(team: ChampionshipPendingTeam): string {
+  return team.ties > 0 ? `${team.wins}-${team.losses}-${team.ties}` : `${team.wins}-${team.losses}`;
+}
+
+function pendingWeeksLabel(weeks: number[], fallbackWeek: number): string {
+  if (weeks && weeks.length > 1) {
+    return `WEEKS ${weeks[0]}–${weeks[weeks.length - 1]}`;
+  }
+  return `WEEK ${fallbackWeek}`;
+}
+
 watch(globalSelectedSeason, (newSeason) => {
   loadHallOfFame(newSeason);
 });
@@ -134,24 +157,13 @@ onMounted(() => {
 <template>
   <div class="space-y-6 pb-20 max-w-5xl mx-auto">
     <!-- Editorial Page Header (driven directly by global top-right season selector) -->
-    <header class="space-y-3 border-b border-slate-800/80 pb-4">
-      <div class="flex items-end justify-between gap-3">
-        <div class="min-w-0">
-          <div class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400">
-            {{ isAllTime ? 'ALL-TIME ARCHIVE' : `${globalSelectedSeason} SEASON` }}
-          </div>
-          <h1 class="text-xl sm:text-2xl font-black uppercase tracking-tight text-white leading-tight mt-0.5">
-            {{ isAllTime ? 'The Rafters' : 'Trophy Room' }}
-          </h1>
-          <p class="text-xs text-slate-400 mt-1">
-            {{
-              isAllTime
-                ? 'Championship banners hoisted across league history — tap any banner to inspect its season'
-                : 'Title spotlight, seasonal honors, positional leaders & full game-log receipts'
-            }}
-          </p>
-        </div>
+    <header class="border-b border-slate-800/80 pb-3.5">
+      <div class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400">
+        {{ isAllTime ? 'ALL-TIME ARCHIVE' : `${globalSelectedSeason} SEASON` }}
       </div>
+      <h1 class="text-xl sm:text-2xl font-black uppercase tracking-tight text-white leading-tight mt-0.5">
+        {{ isAllTime ? 'The Rafters' : 'Trophy Room' }}
+      </h1>
     </header>
 
     <!-- Initial Loading -->
@@ -243,30 +255,117 @@ onMounted(() => {
 
       <!-- VIEW C: SPECIFIC YEAR (Completed OR Championship Week Live) -->
       <template v-else>
-        <!-- Champion Spotlight OR Restrained Championship Week Live Strip -->
+        <!-- Champion Spotlight OR "Banner Pending" Championship Matchup Plaque -->
         <section id="champion-spotlight" class="scroll-mt-20">
           <ChampionshipSpotlight
             v-if="hallOfFameData.featured_champion"
             :champion="hallOfFameData.featured_champion"
           />
           <div
-            v-else-if="hallOfFameData.season_accolades?.is_in_progress"
-            class="relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0c111d] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            v-else-if="hallOfFameData.championship_pending"
+            class="relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0c111d] p-4 sm:p-5 space-y-4"
           >
-            <div class="absolute top-0 inset-x-0 h-[2px] bg-emerald-500/75" />
-            <div class="min-w-0">
-              <div class="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>CHAMPIONSHIP WEEK · IN PROGRESS</span>
+            <div class="absolute top-0 inset-x-0 h-[2px] bg-amber-400/80" />
+
+            <!-- Header -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-slate-900 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                  <Trophy class="w-4 h-4" />
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-amber-400">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                    <span>
+                      BANNER PENDING · {{ pendingWeeksLabel(hallOfFameData.championship_pending.weeks, hallOfFameData.championship_pending.week) }}
+                    </span>
+                  </div>
+                  <h2 class="text-base sm:text-lg font-black text-white tracking-tight mt-0.5">
+                    {{ hallOfFameData.championship_pending.season_year }} Championship Matchup
+                  </h2>
+                </div>
               </div>
-              <h2 class="text-sm sm:text-base font-black text-white mt-1">
-                {{ activeSeasonYear }} Title Game Live — Accolades Updating Through Final Scores
-              </h2>
-              <p class="text-xs text-slate-400 mt-0.5">
-                The championship banner and title spotlight lock once final Week 17 scores are official.
-              </p>
+              <span class="text-[10px] font-mono font-bold uppercase px-2.5 py-1 rounded bg-slate-900 border border-amber-500/30 text-amber-300 shrink-0">
+                Banner Pending
+              </span>
             </div>
-            <span class="text-[10px] font-mono font-bold uppercase px-2.5 py-1 rounded bg-slate-900 border border-slate-800 text-amber-300 self-start sm:self-auto shrink-0">
+
+            <!-- Two Finalists Head-to-Head -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div
+                v-for="finalist in [hallOfFameData.championship_pending.team_a, hallOfFameData.championship_pending.team_b]"
+                :key="finalist.team_id"
+                class="rounded-xl bg-slate-950/80 border border-slate-800/90 p-3.5 flex items-center justify-between gap-3"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <TeamAvatar
+                    :src="finalist.logo_url"
+                    :name="finalist.team_name"
+                    size="md"
+                    rounded="lg"
+                    class="shrink-0"
+                  />
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        v-if="finalist.playoff_seed != null"
+                        class="text-[10px] font-mono font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.2 rounded shrink-0"
+                      >
+                        #{{ finalist.playoff_seed }} Seed
+                      </span>
+                      <span class="text-[10px] font-mono text-slate-400 shrink-0">
+                        {{ formatPendingRecord(finalist) }}
+                      </span>
+                    </div>
+                    <div class="text-sm sm:text-base font-extrabold text-white break-words leading-snug mt-0.5">
+                      {{ finalist.team_name }}
+                    </div>
+                    <div class="text-xs text-slate-400 truncate">
+                      {{ finalist.manager_name }}
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  v-if="finalist.score > 0 || finalist.projected_score > 0"
+                  class="text-right font-mono tabular-nums shrink-0"
+                >
+                  <div
+                    v-if="finalist.score > 0"
+                    class="text-xl sm:text-2xl font-black text-emerald-400 leading-none"
+                  >
+                    {{ finalist.score.toFixed(1) }}
+                  </div>
+                  <div
+                    v-if="finalist.projected_score > 0"
+                    class="text-[10px] text-slate-400 mt-1 whitespace-nowrap"
+                  >
+                    Proj {{ finalist.projected_score.toFixed(1) }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div
+            v-else-if="hallOfFameData.season_accolades?.is_in_progress"
+            class="relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0c111d] p-4 sm:p-5 flex items-center justify-between gap-3"
+          >
+            <div class="absolute top-0 inset-x-0 h-[2px] bg-amber-400/80" />
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-slate-900 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                <Trophy class="w-4 h-4" />
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-amber-400">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span>BANNER PENDING · CHAMPIONSHIP WEEK</span>
+                </div>
+                <h2 class="text-sm sm:text-base font-black text-white mt-0.5">
+                  {{ activeSeasonYear }} Championship Matchup
+                </h2>
+              </div>
+            </div>
+            <span class="text-[10px] font-mono font-bold uppercase px-2.5 py-1 rounded bg-slate-900 border border-amber-500/30 text-amber-300 shrink-0">
               Banner Pending
             </span>
           </div>
@@ -280,6 +379,7 @@ onMounted(() => {
           @open-points="openPointsDrawer"
           @open-activity="openActivityDrawer"
           @open-taco="openTacoDrawer"
+          @open-worst-week="openWorstWeekDrawer"
           @open-upset="openUpsetDrawer"
           @open-player="openPlayerDrawer"
           @open-trade="openTradeDrawer"
@@ -309,6 +409,11 @@ onMounted(() => {
     <TacoAwardDrawer
       v-model="tacoDrawerOpen"
       :taco="activeTaco"
+      :season-year="activeSeasonYear"
+    />
+    <WorstWeekLineupDrawer
+      v-model="worstWeekDrawerOpen"
+      :fumble="activeWorstWeek"
       :season-year="activeSeasonYear"
     />
     <TradeAutopsyDrawer

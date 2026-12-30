@@ -309,6 +309,56 @@ def upsert_players_from_payload(
     """
     raw_players: dict[int, dict[str, Any]] = {}
 
+    def _infer_pos_from_obj(p_dict: dict[str, Any], slot_raw: Any = None, pid: int = 0) -> Any:
+        raw_p = p_dict.get("defaultPositionId") or p_dict.get("defaultPosition")
+        if raw_p:
+            return raw_p
+        if -17000 <= pid <= -16000:
+            return 16  # D/ST
+        # Derive canonical position from ESPN eligibleSlots when defaultPositionId is omitted
+        elig = p_dict.get("eligibleSlots")
+        if isinstance(elig, list):
+            slot_to_pos = {0: 1, 2: 2, 4: 3, 6: 4, 17: 5, 16: 16}
+            for s_id, p_id in slot_to_pos.items():
+                if s_id in elig:
+                    return p_id
+        if slot_raw is not None:
+            s_norm = normalize_slot_position(slot_raw)
+            if s_norm in ("QB", "RB", "WR", "TE", "K", "D/ST"):
+                return s_norm
+        return None
+
+    def _merge_raw_player(
+        pid: int,
+        full_name: Any,
+        pos_raw: Any,
+        pro_team_raw: Any,
+        headshot_url: Any,
+    ) -> None:
+        existing = raw_players.get(pid)
+        if existing is None:
+            raw_players[pid] = {
+                "id": pid,
+                "fullName": full_name,
+                "defaultPositionId": pos_raw,
+                "proTeamId": pro_team_raw,
+                "headshot_url": headshot_url,
+            }
+            return
+        if full_name and (
+            not existing.get("fullName") or str(existing["fullName"]).startswith("Player ")
+        ):
+            existing["fullName"] = full_name
+        # Never clobber a known canonical position with None/0/UNKNOWN/FLEX
+        existing_pos = normalize_position(existing.get("defaultPositionId"))
+        new_pos = normalize_position(pos_raw)
+        if new_pos not in ("UNKNOWN", "FLEX") and existing_pos in ("UNKNOWN", "FLEX"):
+            existing["defaultPositionId"] = pos_raw
+        if pro_team_raw and normalize_pro_team(existing.get("proTeamId")) == "FA":
+            existing["proTeamId"] = pro_team_raw
+        if headshot_url and not existing.get("headshot_url"):
+            existing["headshot_url"] = headshot_url
+
     def _extract_player_dict(data: Any) -> None:
         if not isinstance(data, dict):
             return
@@ -316,37 +366,39 @@ def upsert_players_from_payload(
         p_obj = data.get("playerPoolEntry", {}).get("player") or data.get("player")
         if isinstance(p_obj, dict) and p_obj.get("id"):
             pid = int(p_obj["id"])
-            raw_players[pid] = {
-                "id": pid,
-                "fullName": p_obj.get("fullName") or p_obj.get("name") or data.get("name"),
-                "defaultPositionId": p_obj.get("defaultPositionId") or p_obj.get("defaultPosition"),
-                "proTeamId": p_obj.get("proTeamId") or p_obj.get("proTeam"),
-                "headshot_url": p_obj.get("headshot_url") or p_obj.get("headshotUrl"),
-            }
+            _merge_raw_player(
+                pid=pid,
+                full_name=p_obj.get("fullName") or p_obj.get("name") or data.get("name"),
+                pos_raw=_infer_pos_from_obj(
+                    p_obj, slot_raw=data.get("lineupSlotId", data.get("slotPosition")), pid=pid
+                ),
+                pro_team_raw=p_obj.get("proTeamId") or p_obj.get("proTeam"),
+                headshot_url=p_obj.get("headshot_url") or p_obj.get("headshotUrl"),
+            )
             return
 
         # Case B: direct player dict
         if "id" in data and ("fullName" in data or "defaultPositionId" in data or "defaultPosition" in data):
             pid = int(data["id"])
-            raw_players[pid] = {
-                "id": pid,
-                "fullName": data.get("fullName") or data.get("name"),
-                "defaultPositionId": data.get("defaultPositionId") or data.get("defaultPosition"),
-                "proTeamId": data.get("proTeamId") or data.get("proTeam"),
-                "headshot_url": data.get("headshot_url") or data.get("headshotUrl"),
-            }
+            _merge_raw_player(
+                pid=pid,
+                full_name=data.get("fullName") or data.get("name"),
+                pos_raw=_infer_pos_from_obj(data, pid=pid),
+                pro_team_raw=data.get("proTeamId") or data.get("proTeam"),
+                headshot_url=data.get("headshot_url") or data.get("headshotUrl"),
+            )
             return
 
         # Case C: transaction item with playerId
-        if "playerId" in data and int(data["playerId"]) not in raw_players:
+        if "playerId" in data:
             pid = int(data["playerId"])
-            raw_players[pid] = {
-                "id": pid,
-                "fullName": data.get("playerName") or data.get("name") or f"Player {pid}",
-                "defaultPositionId": data.get("defaultPositionId") or 0,
-                "proTeamId": data.get("proTeamId") or 0,
-                "headshot_url": data.get("headshot_url"),
-            }
+            _merge_raw_player(
+                pid=pid,
+                full_name=data.get("playerName") or data.get("name") or f"Player {pid}",
+                pos_raw=16 if -17000 <= pid <= -16000 else (data.get("defaultPositionId") or 0),
+                pro_team_raw=data.get("proTeamId") or 0,
+                headshot_url=data.get("headshot_url"),
+            )
 
     # 1. Inspect top-level players / playerPool
     for p in payload.get("players", []):
@@ -609,12 +661,20 @@ def upsert_weekly_lineups_from_payload(
     # 3. Extract from team rosters (e.g. from mTeam + mRoster in ESPN leagueHistory,
     #    scoring_period=0 opening rosters, or teams on a playoff bye missing from schedule boxscores)
     if "teams" in payload and ((weeks and len(weeks) == 1) or not raw_entries):
+        payload_sp = payload.get("scoringPeriodId")
         target_week = (
             weeks[0]
             if weeks and len(weeks) == 1
-            else int(payload.get("scoringPeriodId") or season.current_week or 1)
+            else int(payload_sp or season.current_week or 1)
         )
-        if weeks is None or target_week in weeks:
+        # Never stamp a mismatched scoringPeriodId roster (e.g., end-of-season week 17
+        # leagueHistory roster) onto an earlier week, which would zero out starter points.
+        sp_matches_target = (
+            target_week == 0
+            or payload_sp is None
+            or int(payload_sp) == target_week
+        )
+        if sp_matches_target and (weeks is None or target_week in weeks):
             teams_with_week_entries = {
                 r["espn_team_id"] for r in raw_entries if r["week"] == target_week
             }
@@ -741,6 +801,7 @@ def upsert_weekly_lineups_from_payload(
             or ("appliedStatTotal" in entry and not from_team_roster)
         )
         p_stats = (p_obj.get("stats") or []) if isinstance(p_obj, dict) else []
+        played_in_game = False
         if p_stats and week > 0:
             has_s0_for_week = False
             for s in p_stats:
@@ -750,8 +811,13 @@ def upsert_weekly_lineups_from_payload(
                     if s.get("statSourceId") == 0:
                         has_s0_for_week = True
                         actual_raw = s.get("appliedTotal", actual_raw)
-                        if not stats:
-                            raw_s = s.get("stats", {})
+                        raw_s = s.get("stats") or {}
+                        # ESPN Stat ID "210" is Games Played (1.0 if player suited up & entered
+                        # the game, even if injured on play #1 with 0.0 fantasy points).
+                        if float(raw_s.get("210") or 0.0) > 0.0 or len(raw_s) > 0:
+                            played_in_game = True
+                        stats["games_played"] = 1 if played_in_game else 0
+                        if not stats or len(stats) == 1:
                             td_sum = int(raw_s.get("4", 0) + raw_s.get("25", 0) + raw_s.get("43", 0))
                             if td_sum > 0:
                                 stats["touchdowns"] = td_sum
@@ -796,17 +862,35 @@ def upsert_weekly_lineups_from_payload(
             or locked_lookup.get(pid, False)
         )
 
-        # If a player is ruled OUT / INJURY_RESERVE / SUSPENSION and hasn't scored points,
-        # their effective projection for the week is 0.0 (ESPN leaves pre-injury statSourceId=1 in stats).
+        # Preserve ESPN's raw pre-game projection before any pre-game OUT/IR zeroing
+        raw_espn_proj = round(float(proj_raw or 0.0), 2)
+
+        # If a player is ruled OUT / INJURY_RESERVE / SUSPENSION and did NOT suit up/play
+        # (actual == 0.0 and played_in_game is False), zero their effective projection for the week.
+        # NEVER wipe pre-game projections for players who suited up and suffered an in-game injury!
         if (
             injury_status in ("OUT", "INJURY_RESERVE", "SUSPENSION")
             and float(actual_raw or 0.0) == 0.0
+            and not played_in_game
         ):
             proj_raw = 0.0
 
         stats["injury_status"] = injury_status
         stats["injured"] = injured
         stats["has_game_started"] = bool(has_game_stat_entry or lineup_locked)
+        stats["has_actual_game_stats"] = bool(played_in_game)
+        if raw_espn_proj > 0.0:
+            stats["raw_projected_points"] = raw_espn_proj
+
+        # Self-heal legacy 'FLEX'/'UNKNOWN' player positions from canonical starting slot or D/ST ID
+        db_player = player_map.get(pid) or session.get(Player, pid)
+        if db_player and db_player.default_position in ("FLEX", "UNKNOWN"):
+            if -17000 <= pid <= -16000:
+                db_player.default_position = "D/ST"
+            elif slot in ("QB", "RB", "WR", "TE", "K", "D/ST"):
+                db_player.default_position = slot
+            elif int(stats.get("passing_yards") or 0) >= 25:
+                db_player.default_position = "QB"
 
         actual_pts = Decimal(str(actual_raw or 0.0)).quantize(Decimal("0.01"))
         proj_pts = Decimal(str(proj_raw or 0.0)).quantize(Decimal("0.01"))

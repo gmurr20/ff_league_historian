@@ -4,6 +4,7 @@ import type { BiggestUpsetAccolade, TrophyLineupPlayer } from '@/types/api';
 import SwipeDrawer from '@/components/ui/SwipeDrawer.vue';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import PlayerAvatar from '@/components/ui/PlayerAvatar.vue';
+import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 import { positionTextClass, signed, signedClass } from '@/components/trades/tradeUi';
 
 const props = defineProps<{
@@ -38,21 +39,24 @@ function delta(p: TrophyLineupPlayer): number {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template #header>
-      <div class="min-w-0">
-        <div class="flex items-center gap-2">
-          <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400">
-            MATCHUP BOX SCORE
-          </span>
-          <span
-            v-if="upset"
-            class="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700"
-          >
-            {{ upset.is_playoff ? `Playoffs · Wk ${upset.week}` : `Week ${upset.week}` }}
-          </span>
+      <div class="flex items-center gap-2.5 min-w-0">
+        <AccoladeEmblem kind="upset" size="sm" />
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400">
+              MATCHUP BOX SCORE
+            </span>
+            <span
+              v-if="upset"
+              class="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700"
+            >
+              {{ upset.is_playoff ? `Playoffs · Wk ${upset.week}` : `Week ${upset.week}` }}
+            </span>
+          </div>
+          <h2 class="text-base font-black text-white tracking-tight mt-0.5 truncate">
+            {{ seasonYear ? `${seasonYear} ` : '' }}Biggest Upset Lineups
+          </h2>
         </div>
-        <h2 class="text-base font-black text-white tracking-tight mt-0.5">
-          {{ seasonYear ? `${seasonYear} ` : '' }}Biggest Upset Lineups
-        </h2>
       </div>
     </template>
 

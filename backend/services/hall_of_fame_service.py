@@ -7,6 +7,7 @@ Purpose:
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -263,6 +264,7 @@ def get_hall_of_fame(
             "available_seasons": available_seasons,
             "banners": banners,
             "featured_champion": None,
+            "championship_pending": None,
             "season_accolades": None,
         }
 
@@ -528,6 +530,102 @@ def get_hall_of_fame(
             "top_players": top_players,
         }
 
+    championship_pending: dict[str, Any] | None = None
+    sel_season = season_map.get(selected_year)
+    if (
+        selected_is_eligible
+        and featured_champion is None
+        and sel_season is not None
+        and sel_season.is_active
+        and not sel_season.is_completed
+    ):
+        po_rounds = (
+            math.ceil(math.log2(sel_season.playoff_team_count))
+            if sel_season.playoff_team_count and sel_season.playoff_team_count > 1
+            else 1
+        )
+        final_len = int(sel_season.playoff_matchup_length or 1)
+        exp_final_wk = int(sel_season.regular_season_weeks or 14) + po_rounds + final_len - 1
+        final_start_wk = exp_final_wk - final_len + 1
+
+        pending_candidates = (
+            session.query(Matchup)
+            .filter(
+                Matchup.season_year == selected_year,
+                Matchup.matchup_type == "WINNERS_BRACKET",
+                Matchup.away_team_id.isnot(None),
+                Matchup.week >= final_start_wk,
+            )
+            .all()
+        )
+        if pending_candidates:
+            def _pending_sort_key(m: Matchup) -> tuple[int, int, int, int]:
+                ht = team_map.get(m.home_team_id)
+                at = team_map.get(m.away_team_id) if m.away_team_id else None
+                seed_sum = (
+                    (int(ht.playoff_seed) if ht and ht.playoff_seed else 99)
+                    + (int(at.playoff_seed) if at and at.playoff_seed else 99)
+                )
+                return (-int(m.week or 0), seed_sum, int(m.espn_matchup_id or 9999), int(m.id or 0))
+
+            pending_candidates.sort(key=_pending_sort_key)
+            pm = pending_candidates[0]
+            ht = team_map.get(pm.home_team_id)
+            at = team_map.get(pm.away_team_id) if pm.away_team_id else None
+            if ht and at:
+                p_weeks = sorted(_extract_matchup_scoring_periods(pm)) or [int(pm.week)]
+                proj_by_tid: dict[int, float] = {}
+                for wl_p in (
+                    session.query(WeeklyLineup)
+                    .filter(
+                        WeeklyLineup.season_year == selected_year,
+                        WeeklyLineup.week.in_(p_weeks),
+                        WeeklyLineup.team_id.in_([ht.id, at.id]),
+                        WeeklyLineup.is_starter.is_(True),
+                    )
+                    .all()
+                ):
+                    proj_by_tid[wl_p.team_id] = proj_by_tid.get(wl_p.team_id, 0.0) + float(
+                        wl_p.projected_points or 0.0
+                    )
+
+                def _fmt_pending_team(t: Team, score_val: Any, fallback_proj: Any) -> dict[str, Any]:
+                    mgr = manager_map.get(t.manager_id)
+                    proj_val = proj_by_tid.get(t.id, 0.0)
+                    if proj_val == 0.0 and fallback_proj is not None:
+                        proj_val = float(fallback_proj)
+                    return {
+                        "team_id": t.id,
+                        "team_name": t.team_name,
+                        "team_abbrev": t.team_abbrev or t.team_name[:3].upper(),
+                        "manager_id": t.manager_id,
+                        "manager_name": mgr.display_name if mgr else t.team_name,
+                        "logo_url": t.logo_url or (mgr.avatar_url if mgr else None),
+                        "playoff_seed": t.playoff_seed,
+                        "wins": int(t.wins or 0),
+                        "losses": int(t.losses or 0),
+                        "ties": int(t.ties or 0),
+                        "score": round(float(score_val or 0.0), 2),
+                        "projected_score": round(proj_val, 2),
+                    }
+
+                t_a = _fmt_pending_team(ht, pm.home_score, pm.home_projected)
+                t_b = _fmt_pending_team(at, pm.away_score, pm.away_projected)
+                if (
+                    t_b["playoff_seed"] is not None
+                    and (t_a["playoff_seed"] is None or t_b["playoff_seed"] < t_a["playoff_seed"])
+                ):
+                    t_a, t_b = t_b, t_a
+
+                championship_pending = {
+                    "season_year": selected_year,
+                    "week": int(pm.week),
+                    "weeks": p_weeks,
+                    "matchup_id": pm.id,
+                    "team_a": t_a,
+                    "team_b": t_b,
+                }
+
     season_accolades = (
         compute_season_accolades(session, selected_year)
         if selected_is_eligible
@@ -540,5 +638,6 @@ def get_hall_of_fame(
         "available_seasons": available_seasons,
         "banners": banners,
         "featured_champion": featured_champion,
+        "championship_pending": championship_pending,
         "season_accolades": season_accolades,
     }

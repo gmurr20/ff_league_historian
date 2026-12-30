@@ -8,6 +8,7 @@ import type {
 import SwipeDrawer from '@/components/ui/SwipeDrawer.vue';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import PlayerAvatar from '@/components/ui/PlayerAvatar.vue';
+import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 import { ChevronRight, ArrowLeft } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -122,13 +123,7 @@ function resultClass(res: string | null): string {
   >
     <template #header>
       <div v-if="taco && activeManager" class="flex items-start gap-3 min-w-0 pr-1">
-        <span
-          class="w-9 h-9 rounded-full bg-slate-900 border border-amber-500/40 flex items-center justify-center text-lg shrink-0 mt-0.5 select-none"
-          role="img"
-          aria-label="Taco"
-        >
-          🌮
-        </span>
+        <AccoladeEmblem kind="taco" size="md" class="mt-0.5" />
         <div class="min-w-0">
           <div class="text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-amber-400">
             THE TACO AWARD{{ seasonYear ? ` · ${seasonYear}` : '' }}

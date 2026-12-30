@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { MostBountiesAccolade } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
+import AccoladeEmblem from '@/components/hall_of_fame/AccoladeEmblem.vue';
 import { ChevronRight } from 'lucide-vue-next';
 
 defineProps<{
@@ -25,15 +26,18 @@ const emit = defineEmits<{
     <div class="absolute top-0 inset-x-0 h-[2px] bg-emerald-500/75" />
 
     <div>
-      <!-- Eyebrow + Tap Cue (No Lamar branding — dedicated Weekly Bounty Leader) -->
+      <!-- Eyebrow + Bespoke Bounty Emblem -->
       <header class="flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400 block truncate">
-            MOST BOUNTIES
-          </span>
-          <span class="text-[11px] text-slate-400 block truncate">
-            {{ seasonYear }} Weekly Bounty Cash Leader
-          </span>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <AccoladeEmblem kind="bounties" size="md" />
+          <div class="min-w-0">
+            <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-emerald-400 block truncate">
+              MOST BOUNTIES
+            </span>
+            <span class="text-[11px] text-slate-400 block truncate">
+              {{ seasonYear }} Weekly Bounty Leader
+            </span>
+          </div>
         </div>
 
         <span class="inline-flex items-center gap-0.5 text-[11px] font-mono font-semibold text-slate-400 group-hover:text-emerald-300 transition-colors shrink-0">

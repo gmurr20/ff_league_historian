@@ -881,12 +881,37 @@ export interface SeasonAccolades {
   taco_award: TacoAwardAccolade | null;
 }
 
+export interface ChampionshipPendingTeam {
+  team_id: number;
+  team_name: string;
+  team_abbrev: string;
+  manager_id: number;
+  manager_name: string;
+  logo_url: string | null;
+  playoff_seed: number | null;
+  wins: number;
+  losses: number;
+  ties: number;
+  score: number;
+  projected_score: number;
+}
+
+export interface ChampionshipPendingMatchup {
+  season_year: number;
+  week: number;
+  weeks: number[];
+  matchup_id: number | null;
+  team_a: ChampionshipPendingTeam;
+  team_b: ChampionshipPendingTeam;
+}
+
 export interface HallOfFameResponse {
   reigning_champion_year: number;
   selected_season: number | null;
   available_seasons: number[];
   banners: HallOfFameBanner[];
   featured_champion: FeaturedChampion | null;
+  championship_pending: ChampionshipPendingMatchup | null;
   season_accolades: SeasonAccolades | null;
 }
 

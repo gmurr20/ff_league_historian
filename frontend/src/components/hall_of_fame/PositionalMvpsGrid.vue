@@ -20,18 +20,13 @@ function playoffPts(mvp: PositionalMvpAccolade): number {
 
 <template>
   <section class="space-y-3">
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-1">
-      <div>
-        <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-slate-500">
-          ALL-LEAGUE FIRST TEAM
-        </span>
-        <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
-          {{ seasonYear }} Positional MVPs
-        </h3>
-      </div>
-      <span class="text-[10.5px] font-mono text-slate-500">
-        Ranked by total points · Tap for Top 12 &amp; game logs
+    <div>
+      <span class="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-slate-500">
+        ALL-LEAGUE FIRST TEAM
       </span>
+      <h3 class="text-base sm:text-lg font-black text-white tracking-tight">
+        {{ seasonYear }} Positional MVPs
+      </h3>
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
