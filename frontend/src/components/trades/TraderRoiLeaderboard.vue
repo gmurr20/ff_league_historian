@@ -3,13 +3,12 @@ import { ref, computed } from 'vue';
 import type { ActiveTrader, TradeDetail } from '@/types/api';
 import TeamAvatar from '@/components/ui/TeamAvatar.vue';
 import TraderScoutingAccordion from '@/components/trades/TraderScoutingAccordion.vue';
-import { Award, Flame, Zap, Info, ChevronDown } from 'lucide-vue-next';
+import { Info, ChevronDown } from 'lucide-vue-next';
 import {
   signed,
   signedClass,
   gradeTileClass,
   gradeRank,
-  weekLabel,
 } from '@/components/trades/tradeUi';
 import { useLeagueMeta } from '@/composables/useLeagueMeta';
 
@@ -94,39 +93,6 @@ const sortedTraders = computed<ActiveTrader[]>(() => {
   return list;
 });
 
-// Top KPI highlights
-const topDealMaker = computed<ActiveTrader | null>(() => {
-  const graded = props.traders.filter((t) => t.graded_trades > 0);
-  if (!graded.length) return null;
-  return [...graded].sort(
-    (a, b) =>
-      gradeRank(b.overall_grade) - gradeRank(a.overall_grade) ||
-      b.net_trade_value - a.net_trade_value
-  )[0];
-});
-
-const mostActiveGm = computed<ActiveTrader | null>(() => {
-  if (!props.traders.length) return null;
-  return [...props.traders].sort(
-    (a, b) => b.total_trades - a.total_trades || b.net_starter_points_gained - a.net_starter_points_gained
-  )[0];
-});
-
-const biggestSingleSteal = computed<{ trade: TradeDetail; winnerName: string; margin: number } | null>(() => {
-  let best: { trade: TradeDetail; winnerName: string; margin: number } | null = null;
-  for (const t of props.trades) {
-    if (t.scored_weeks_count === 0 || t.sides.length < 2) continue;
-    const diff = Math.abs(t.score_differential);
-    if (!best || diff > best.margin) {
-      const winner =
-        t.sides.find((s) => s.manager_id === t.winner_manager_id) ??
-        (t.sides[0].total_trade_score >= t.sides[1].total_trade_score ? t.sides[0] : t.sides[1]);
-      best = { trade: t, winnerName: winner.team_name || winner.manager_name, margin: diff };
-    }
-  }
-  return best && best.margin >= 10 ? best : null;
-});
-
 function toggleRow(managerId: number) {
   expandedId.value = expandedId.value === managerId ? null : managerId;
 }
@@ -139,83 +105,6 @@ function recordShort(t: ActiveTrader): string {
 
 <template>
   <div class="space-y-4">
-    <!-- Top KPI Highlight Strip -->
-    <div v-if="topDealMaker || mostActiveGm" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-      <div
-        v-if="topDealMaker"
-        class="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3 flex items-center justify-between gap-2 min-w-0"
-      >
-        <div class="min-w-0">
-          <div class="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-400">
-            <Award class="w-3 h-3 shrink-0" />
-            <span class="truncate">Top Trader</span>
-          </div>
-          <div class="text-xs sm:text-sm font-bold text-slate-100 truncate mt-1">
-            {{ topDealMaker.team_name || topDealMaker.display_name }}
-          </div>
-          <div
-            v-if="topDealMaker.net_starter_points_gained < 0 && topDealMaker.net_trade_value > 0"
-            class="text-[11px] font-mono tabular-nums mt-0.5 text-emerald-400 truncate"
-          >
-            {{ signed(topDealMaker.net_trade_value) }} net val
-          </div>
-          <div
-            v-else
-            class="text-[11px] font-mono tabular-nums mt-0.5 truncate"
-            :class="signedClass(topDealMaker.net_starter_points_gained)"
-          >
-            {{ signed(topDealMaker.net_starter_points_gained) }} start pts
-          </div>
-        </div>
-        <span
-          class="w-9 h-9 rounded-lg flex items-center justify-center text-sm font-black font-mono shrink-0"
-          :class="gradeTileClass(topDealMaker.overall_grade)"
-        >
-          {{ topDealMaker.overall_grade }}
-        </span>
-      </div>
-
-      <div
-        v-if="mostActiveGm"
-        class="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3 flex items-center justify-between gap-2 min-w-0"
-      >
-        <div class="min-w-0">
-          <div class="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sky-400">
-            <Flame class="w-3 h-3 shrink-0" />
-            <span class="truncate">Most Active</span>
-          </div>
-          <div class="text-xs sm:text-sm font-bold text-slate-100 truncate mt-1">
-            {{ mostActiveGm.team_name || mostActiveGm.display_name }}
-          </div>
-          <div class="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
-            {{ mostActiveGm.total_trades }} {{ mostActiveGm.total_trades === 1 ? 'deal' : 'deals' }} · {{ recordShort(mostActiveGm) }}
-          </div>
-        </div>
-        <TeamAvatar :src="mostActiveGm.avatar_url" :name="mostActiveGm.team_name" size="sm" />
-      </div>
-
-      <button
-        v-if="biggestSingleSteal"
-        type="button"
-        class="col-span-2 sm:col-span-1 rounded-xl border border-emerald-500/25 bg-slate-900/60 hover:bg-slate-900 p-3 text-left flex items-center justify-between gap-2 min-w-0 transition-colors cursor-pointer"
-        @click="emit('select-trade', biggestSingleSteal.trade)"
-      >
-        <div class="min-w-0">
-          <div class="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-            <Zap class="w-3 h-3 shrink-0" />
-            <span>Biggest Steal</span>
-          </div>
-          <div class="text-xs sm:text-sm font-bold text-slate-100 truncate mt-1">
-            {{ biggestSingleSteal.winnerName }}
-          </div>
-          <div class="text-[11px] font-mono text-emerald-400 tabular-nums mt-0.5">
-            +{{ biggestSingleSteal.margin.toFixed(1) }} val · {{ biggestSingleSteal.trade.season_year }} {{ weekLabel(biggestSingleSteal.trade.week) }}
-          </div>
-        </div>
-        <span class="text-[10px] font-semibold text-slate-400 shrink-0">View ›</span>
-      </button>
-    </div>
-
     <!-- Mobile Metric Switcher (< sm) with 44px touch targets -->
     <div class="flex sm:hidden items-center justify-between gap-2">
       <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Metric</span>
